@@ -119,6 +119,7 @@ th{font-weight:700;position:sticky;top:0;background:var(--panel)}
 .sim input[type=range]{width:100%;height:32px;accent-color:var(--s1)}
 .sim output{font-weight:800;font-size:16px;color:var(--ink)}
 .sim .src{font-size:12px}
+.fanh{font-size:15px;margin:18px 0 2px}
 .callout{background:var(--wash);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:8px}
 .callout b{font-size:16px}
 /* RAM */
@@ -245,9 +246,20 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
         <details class="how"><summary>¿Cómo se lee?</summary><p><b>Núcleo</b>: excluye precios estacionales (frutas, ropa) y regulados; muestra la inflación "de fondo". <b>Regulados</b>: tarifas y precios que fija o autoriza el Estado (luz, gas, transporte). Si las expectativas quedan por debajo de la inflación actual, el mercado espera que siga bajando.</p></details>
         <div class="foot" id="ft-inf"></div></div>
       <div class="card" id="c-infm"><p class="mod">Módulo 4 · Inflación</p><h3>Inflación mes a mes</h3><p class="sub">Variación mensual del IPC nacional, %. Es la señal más rápida de cambio de tendencia.</p><div class="chart" id="ch-infm"></div><p class="read" id="rd-infm"></p><div class="foot" id="ft-infm"></div></div>
+      <div class="card" id="c-pt"><p class="mod">Módulo 4 · Traspaso a precios</p><h3>¿Cuánto del aumento del dólar termina en los precios?</h3><p class="sub">De cada 100% que sube el dólar mayorista, qué porcentaje pasa a la inflación. Cada punto se estima con los 48 meses previos.</p><div class="legend" id="lg-pt"></div><div class="chart" id="ch-pt"></div><p class="read" id="rd-pt"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Si el traspaso es <b>50%</b>, una suba del dólar de 10% termina agregando unos 5 puntos de inflación. <b>A 3 meses</b>: lo que se nota enseguida. <b>Largo plazo</b>: el efecto total, porque la inflación de un mes empuja a la del siguiente (inercia). Un traspaso alto significa que devaluar se traduce rápido en inflación y que el tipo de cambio real gana poco.</p></details>
+        <p class="note" id="nt-pt"></p><div class="foot" id="ft-pt"></div></div>
       <div class="card" id="c-rate"><p class="mod">Módulo 5 · Política monetaria</p><h3>¿El dinero es caro o barato?</h3><p class="sub">Tasas de interés en pesos y la <b>tasa real</b>: lo que rinde un plazo fijo después de descontar la inflación esperada.</p><div class="legend" id="lg-rate"></div><div class="chart" id="ch-rate"></div><p class="read" id="rd-rate"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>Con <b>tasa real positiva</b> conviene ahorrar en pesos y se enfría la demanda: la política es contractiva. Con <b>tasa real negativa</b> el ahorro en pesos pierde contra la inflación: la política es expansiva. La tasa de política del BCRA dejó de publicarse en la API en julio de 2025; por eso se usa la TAMAR, una tasa de mercado.</p></details>
         <div class="foot" id="ft-rate"></div></div>
+      <div class="card" id="c-taylor"><p class="mod">Módulo 5 · Regla de Taylor</p><h3>¿La tasa de interés está donde la ubicaría una regla?</h3><p class="sub">La regla de Taylor sugiere una tasa según la inflación y la brecha de producto. Se compara con las tasas de mercado TAMAR y BADLAR, en tasa efectiva anual.</p>
+        <div class="sim">
+          <div><label for="tyR">Tasa real neutral, r* <output id="oTyR"></output></label><input id="tyR" type="range" min="0" max="6" step="0.5"></div>
+          <div><label for="tyP">Meta de inflación, π* <output id="oTyP"></output></label><input id="tyP" type="range" min="2" max="30" step="1"></div>
+        </div>
+        <div class="legend" id="lg-taylor"></div><div class="chart" id="ch-taylor"></div><p class="read" id="rd-taylor"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Fórmula de Taylor (1993): tasa sugerida = r* + inflación + 0,5 × (inflación − meta) + 0,5 × brecha de producto. Si la tasa de mercado está <b>por debajo</b> de la sugerida, la política es más expansiva que lo que indica la regla; <b>por encima</b>, más contractiva. Argentina no tiene hoy una meta de inflación oficial: por defecto se usan los valores del trabajo original de Taylor (r* = 2%, meta = 2%). Movelos para ver cómo cambia la conclusión.</p></details>
+        <div class="foot" id="ft-taylor"></div></div>
       <div class="card" id="c-fx"><p class="mod">Módulo 5 · Régimen cambiario</p><h3>¿Dónde está el dólar dentro de la banda?</h3><p class="sub">Dólar mayorista oficial (A3500) y los límites del régimen de bandas: el BCRA interviene si el precio toca un límite.</p><div class="legend" id="lg-fx"></div><div class="chart" id="ch-fx"></div><p class="read" id="rd-fx"></p><div class="foot" id="ft-fx"></div></div>
       <div class="card" id="c-agg"><p class="mod">Módulos 5–6 · Dinero y crédito</p><h3>¿Crece el crédito a familias y empresas?</h3><p class="sub">Variación real interanual, %, es decir, descontando la inflación.</p><div class="legend" id="lg-agg"></div><div class="chart" id="ch-agg"></div><p class="read" id="rd-agg"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>El crédito real creciendo indica que los bancos prestan más para consumo e inversión. Si crece muy rápido frente a los depósitos, el curso lo trata como posible fuente de riesgo financiero (módulo 6). La <b>base monetaria</b> es el dinero que emite el BCRA; el <b>M2 privado</b> suma efectivo y cuentas a la vista.</p></details>
@@ -262,6 +274,9 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <div class="card" id="c-fis"><p class="mod">Módulo 7 · Política fiscal</p><h3 id="h-fis">¿El Estado gasta más o menos de lo que recauda?</h3><p class="crumbs" id="cr-fis"></p><p class="sub" id="sb-fis">% del PIB, año por año. Toque un año para ver de dónde salen los ingresos y en qué se gasta; el año elegido filtra todo el tablero.</p><div class="legend" id="lg-fis"></div><div class="chart" id="ch-fis"></div><div id="dd-fis"></div><p class="read" id="rd-fis"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p><b>Resultado primario</b>: ingresos menos gastos, sin contar los intereses de la deuda; muestra si la gestión corriente "cierra". <b>Resultado financiero</b>: lo mismo pero restando los intereses; si es negativo, el Estado tiene que endeudarse o emitir. El <b>impulso fiscal</b> (en el tooltip) indica si la política fiscal agregó demanda (positivo) o la quitó (negativo) respecto del año anterior.</p></details>
         <div class="foot" id="ft-fis"></div></div>
+      <div class="card" id="c-capb"><p class="mod">Módulo 7 · Postura fiscal</p><h3>¿El resultado mejora por esfuerzo propio o por la actividad?</h3><p class="sub">Resultado primario observado y ajustado por el ciclo económico, % del PIB potencial. Toque un año para ver el detalle.</p><div class="legend" id="lg-capb"></div><div class="chart" id="ch-capb"></div><p class="read" id="rd-capb"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Cuando la economía crece por encima de su tendencia se recauda más sin cambiar impuestos, y el resultado mejora "solo". El <b>resultado ajustado por el ciclo</b> quita ese efecto para mostrar la <b>postura fiscal</b>: lo que depende de las decisiones del gobierno. Si el ajustado sube de un año a otro, la política fiscal fue contractiva; si baja, expansiva.</p></details>
+        <p class="note">Supuestos estándar del curso: los ingresos acompañan al PIB uno a uno (elasticidad 1) y el gasto primario no depende del ciclo. Brecha de producto: promedio anual del filtro HP sobre el EMAE, que se revisa al llegar datos nuevos.</p><div class="foot" id="ft-capb"></div></div>
       <div class="card" id="c-ytd"><p class="mod">Módulo 7 · Política fiscal</p><h3 id="h-ytd">¿Cómo viene este año frente al anterior?</h3><p class="sub" id="sb-ytd"></p><div class="seg" role="group" aria-label="Ver ingresos o gastos" id="sw-ytd"></div><div id="ch-ytd"></div><p class="read" id="rd-ytd"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>Compara los mismos meses de los dos años en pesos de igual poder de compra (ajustados por inflación). La barra muestra el monto del año actual; el número de la derecha, cuánto creció o cayó en términos reales.</p></details>
         <div class="foot" id="ft-ytd"></div></div>
@@ -291,7 +306,8 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
           <div><label for="simG">Crecimiento real, g <output id="oG"></output></label><input id="simG" type="range" min="-5" max="8" step="0.1"><div class="src" id="sG"></div></div>
           <div><label for="simP">Superávit primario, sp (% PIB) <output id="oP"></output></label><input id="simP" type="range" min="-5" max="5" step="0.1"><div class="src" id="sP"></div></div>
         </div>
-        <div class="chart" id="ch-sim"></div><div class="callout" id="simOut"></div><div class="foot" id="ft-sim"></div></div>
+        <div class="chart" id="ch-sim"></div><div class="callout" id="simOut"></div>
+        <h4 class="fanh">¿Y si los supuestos fallan? Rango de resultados posibles</h4><p class="sub">2.000 simulaciones alrededor de los supuestos elegidos, con sorpresas en r, g y sp del tamaño de las observadas en la historia argentina. La banda oscura cubre la mitad central de los resultados; la clara, el 80%.</p><div class="legend" id="lg-fan"></div><div class="chart" id="ch-fan"></div><p class="read" id="rd-fan"></p><p class="note" id="nt-fan"></p><div class="foot" id="ft-sim"></div></div>
     </div>
   </section>
 
@@ -368,19 +384,21 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
     <ul class="road">
       <li><b>Módulo 1:</b> contabilidad del crecimiento: cuánto del crecimiento viene de más capital, más trabajo o más productividad.</li>
       <li><b>Módulo 2:</b> otras formas de estimar el producto potencial (función de producción, filtro de Kalman) para comparar con el filtro HP.</li>
-      <li><b>Módulo 4:</b> curva de Phillips y traspaso del dólar a los precios: cuánto de cada suba del dólar termina en inflación.</li>
-      <li><b>Módulo 5:</b> regla de Taylor: qué tasa de interés sugieren la inflación y la brecha de producto, frente a la tasa real.</li>
+      <li><b>Módulo 4:</b> curva de Phillips: relación entre la brecha de producto y la inflación.</li>
       <li><b>Módulo 6:</b> solidez del sistema financiero: capital, morosidad y liquidez de los bancos (informes del BCRA).</li>
-      <li><b>Módulo 7:</b> resultado fiscal ajustado por el ciclo económico, para separar el esfuerzo fiscal del efecto de la actividad.</li>
-      <li><b>Módulo 8:</b> escenarios de estrés de la deuda con muchas combinaciones posibles (gráfico de abanico), además del simulador actual.</li>
+      <li><b>Módulo 7:</b> multiplicadores fiscales: cuánto cambia la actividad por cada peso de ajuste o de gasto.</li>
+      <li><b>Módulo 8:</b> agregar al abanico de la deuda los saltos del tipo de cambio y la relación entre las sorpresas.</li>
       <li><b>Módulo 11:</b> deuda externa total del país (no solo del Estado), métrica ARA del FMI y reservas netas completas.</li>
     </ul>
-    <h3>Límites de los datos actuales</h3>
+    <h3>Límites de los datos y de los cálculos</h3>
     <ul class="road">
       <li><b>Reservas netas:</b> la línea más baja es una aproximación; la API del BCRA no publica el swap con China ni otros pasivos de corto plazo.</li>
       <li><b>Producto potencial:</b> el filtro HP corrige sus últimos meses cuando llegan datos nuevos; la brecha más reciente puede cambiar.</li>
       <li><b>Deuda pública:</b> se publica por trimestre y con varios meses de demora.</li>
       <li><b>Pobreza:</b> se publica por semestre; el último dato puede tener varios meses.</li>
+      <li><b>Traspaso del dólar a precios:</b> estimación estadística simple; no separa el efecto del dólar de otros shocks del mismo mes.</li>
+      <li><b>Regla de Taylor:</b> Argentina no tiene una meta de inflación oficial vigente; la tasa neutral y la meta son supuestos que podés cambiar.</li>
+      <li><b>Resultado ajustado por el ciclo:</b> supone que los ingresos acompañan al PIB uno a uno y depende de la brecha del filtro HP.</li>
     </ul>
   </section>
 </main>

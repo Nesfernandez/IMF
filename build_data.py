@@ -18,6 +18,7 @@ import csv, io, json, os, ssl, subprocess, sys, datetime as dt
 from collections import defaultdict
 import numpy as np
 import openpyxl
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "raw")
@@ -48,9 +49,19 @@ def fnum(x):
         return None
 
 def bcra(i):
-    p = get(BCRA.format(i), f"bcra_{i}.json", insecure=True)
-    d = json.load(open(p, encoding="utf-8"))["results"][0]["detalle"]
-    return sorted((r["fecha"], float(r["valor"])) for r in d)
+    # La API del BCRA a veces responde con error 500 o con la serie vacía: se reintenta antes de abandonar.
+    for intento in range(5):
+        p = get(BCRA.format(i), f"bcra_{i}.json", insecure=True)
+        try:
+            d = json.load(open(p, encoding="utf-8"))["results"][0]["detalle"]
+        except (ValueError, KeyError, IndexError):
+            d = []
+        if d:
+            return sorted((r["fecha"], float(r["valor"])) for r in d)
+        if intento < 4:
+            time.sleep(5 * (intento + 1))
+            os.remove(p)
+    sys.exit(f"ERROR: la API del BCRA no devolvió datos de la variable {i}. No se publica nada; el sitio conserva la última versión.")
 
 def monthly(daily, how="mean"):
     g = defaultdict(list)
@@ -316,6 +327,21 @@ for y in years:
         fis_annual.append(out)
 for i in range(1, len(fis_annual)):
     fis_annual[i]["imp"] = round(-(fis_annual[i]["rp"] - fis_annual[i - 1]["rp"]), 2)
+# Módulo 7: resultado primario ajustado por el ciclo (elasticidad de ingresos = 1, gasto primario no cíclico).
+# Con esas elasticidades: ingresos/PIB potencial = ingresos/PIB; gasto/PIB potencial = gasto/PIB × (PIB/potencial).
+gap_y = defaultdict(list)
+for (d, _), a, t in zip(emae, ly, trend):
+    gap_y[d[:4]].append(float((a - t) * 100))
+for row in fis_annual:
+    g = gap_y.get(row["y"])
+    if g and len(g) == 12:
+        gy = sum(g) / 12
+        row["gap"] = round(gy, 2)
+        row["capb"] = round(row["ing"] - row["gp"] * float(np.exp(gy / 100)), 2)
+for i in range(1, len(fis_annual)):
+    a, b = fis_annual[i - 1].get("capb"), fis_annual[i].get("capb")
+    if a is not None and b is not None:
+        fis_annual[i]["imp_aj"] = round(-(b - a), 2)
 # 12-month rolling, real pesos of last month
 fis_roll = []
 for i in range(11, len(fis_m)):
@@ -375,6 +401,33 @@ debt = {
 for k, (lab, unit, ser) in debt.items():
     add(k, lab, unit, "A", SRC_FIN, URL_DEU, ser, "sostenibilidad",
         note="Último dato: II trim. 2026 (ratios trimestrales sobre PIB de 4 trimestres). Excluye deuda elegible no presentada al canje, salvo el ratio de deuda bruta." if k == "deuda_pib" else None)
+
+# ---------------------------------------------------------------- Módulo 4: traspaso del tipo de cambio a precios
+# Regresión por MCO en ventanas móviles de 48 meses:
+#   inflación_t = c + b0·dep_t + b1·dep_t-1 + b2·dep_t-2 + a·inflación_t-1
+# dep = variación mensual del A3500 promedio. Traspaso a 3 meses = b0+b1+b2; de largo plazo = (b0+b1+b2)/(1−a).
+ipc_mm = dict((d, v) for d, v in S["ipc_m"]["data"])
+tcm = S["tc_m"]["data"]
+dep = {tcm[i][0]: (tcm[i][1] / tcm[i - 1][1] - 1) * 100 for i in range(1, len(tcm))}
+pt_d = sorted(set(ipc_mm) & set(dep))
+PT_W = 48
+pt_sr, pt_lr = [], []
+for j in range(PT_W, len(pt_d) + 1):
+    w = pt_d[j - PT_W:j]
+    X = np.array([[1, dep[w[t]], dep[w[t - 1]], dep[w[t - 2]], ipc_mm[w[t - 1]]] for t in range(3, len(w))])
+    Y = np.array([ipc_mm[w[t]] for t in range(3, len(w))])
+    b = np.linalg.lstsq(X, Y, rcond=None)[0]
+    sr = float(b[1:4].sum())
+    pt_sr.append((w[-1], sr * 100))
+    if b[4] < 0.95:
+        pt_lr.append((w[-1], sr / (1 - float(b[4])) * 100))
+PT_CALC = ("MCO en ventanas móviles de 48 meses: inflación mensual (IPC) sobre la variación mensual del dólar mayorista "
+           "(mes actual y dos anteriores) y la inflación del mes previo. Cada punto usa los 48 meses que terminan en esa fecha.")
+add("pt_sr", "Traspaso a 3 meses (de cada 100% de suba del dólar)", "%", "M", "Cálculo propio: IPC (INDEC) y A3500 (BCRA)", URL_BCRA,
+    pt_sr, "inflacion", calc=PT_CALC, nd=0)
+add("pt_lr", "Traspaso de largo plazo (de cada 100% de suba del dólar)", "%", "M", "Cálculo propio: IPC (INDEC) y A3500 (BCRA)", URL_BCRA,
+    pt_lr, "inflacion", calc=PT_CALC + " Largo plazo = efecto a 3 meses ÷ (1 − persistencia de la inflación).",
+    note="Estimación estadística simple: no separa el efecto del dólar de otros shocks del mismo mes (tarifas, cosechas, controles de precios).", nd=0)
 
 # ---------------------------------------------------------------- Profundización fiscal
 # Acumulado del año en curso vs. mismos meses del año anterior, en pesos constantes (billones)
@@ -593,6 +646,9 @@ out = {
     "dest": dest,
     "sipa_comp": sipa_comp,
 }
+vacias = [k for k, v in S.items() if not v["data"]]
+if vacias:
+    sys.exit("ERROR: series sin datos: " + ", ".join(vacias) + ". No se publica nada; el sitio conserva la última versión.")
 with open(os.path.join(HERE, "data.js"), "w", encoding="utf-8") as f:
     f.write("// Generado por build_data.py – fuentes oficiales (BCRA, INDEC, Min. Economía, ARCA). No editar a mano.\n")
     f.write("window.MACRO = ")

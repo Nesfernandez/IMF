@@ -385,6 +385,28 @@ const aggS = () => [line("bm_real", 0, {label: "Base monetaria"}), line("m2_real
 legend("agg", aggS().map(s => ({label: s.label, color: s.color})));
 tchart({id: "ch-agg", h: 240, nd: 1, unitShort: "%", series: aggS, src: ["bm_real", "prest_real"], footId: "agg"});
 
+// ---- Módulo 4: traspaso del dólar a precios (estimación en ventanas móviles, build_data.py)
+const ptS = () => [line("pt_sr", 0, {label: "A 3 meses"}), line("pt_lr", 1, {label: "Largo plazo"})];
+legend("pt", ptS().map(s => ({label: s.label, color: s.color})));
+tchart({id: "ch-pt", h: 220, nd: 0, int: true, unitShort: "%", series: ptS, src: ["pt_sr", "pt_lr"], footId: "pt", tipNote: "de cada 100% de suba del dólar"});
+document.getElementById("nt-pt").textContent = S.pt_lr.note + " Cálculo: " + S.pt_lr.calc;
+
+// ---- Módulo 5: regla de Taylor (supuestos ajustables)
+const TY = {r: 2, p: 2};
+const tea = k => ser(k).p.map(([d, v]) => [d, (Math.pow(1 + v / 100 * 30 / 365, 365 / 30) - 1) * 100]);
+const tamarTEA = tea("tamar"), badlarTEA = tea("badlar");
+function taylorPath() {
+  const gp = new Map(ser("gap").p.map(p => [+p[0], p[1]]));
+  return ser("ipc_a").p.filter(([d]) => gp.has(+d)).map(([d, pi]) => [d, TY.r + pi + 0.5 * (pi - TY.p) + 0.5 * gp.get(+d)]);
+}
+const tyS = () => [{label: "Tasa sugerida por la regla", data: taylorPath(), color: C(1), freq: "M", dash: "6 4"}, {label: "TAMAR (tasa efectiva anual)", data: tamarTEA, color: C(0), freq: "M"}, {label: "BADLAR (tasa efectiva anual)", data: badlarTEA, color: C(2), freq: "M"}];
+legend("taylor", tyS().map(s => ({label: s.label, color: s.color, dash: s.dash ? 1 : 0})));
+const tyChart = tchart({id: "ch-taylor", h: 230, nd: 1, unitShort: "%", series: tyS, src: ["tamar", "badlar", "ipc_a", "gap"], footId: "taylor", tipNote: "regla con r* = " + TY.r + "% y meta = " + TY.p + "% al cargar"});
+[["tyR", "r", "oTyR"], ["tyP", "p", "oTyP"]].forEach(([id, k, o]) => {
+  const i = document.getElementById(id); i.value = TY[k]; document.getElementById(o).textContent = num(TY[k], k === "r" ? 1 : 0) + "%";
+  i.addEventListener("input", () => { TY[k] = +i.value; document.getElementById(o).textContent = num(TY[k], k === "r" ? 1 : 0) + "%"; tyChart.cfg.tipNote = "regla con r* = " + num(TY.r, 1) + "% y meta = " + TY.p + "%"; tyChart.draw(); drawCourseNarr(); });
+});
+
 // ============================================================ SECTOR PÚBLICO
 const fisKeys = [{k: "rp", label: "Resultado primario", color: C(0)}, {k: "rf", label: "Resultado financiero", color: C(1)}];
 const fisCats = () => FIS.map(f => ({c: f.y, date: new Date(Date.UTC(+f.y, 11, 31)), v: {rp: f.rp, rf: f.rf}, f}));
@@ -417,6 +439,16 @@ function drawFisDrill() {
   });
 }
 foot("fis", [], () => ({head: ["Año", "Ingresos", "Gasto primario", "Resultado primario", "Intereses", "Resultado financiero", "Impulso fiscal (pp)"], rows: FIS.slice().reverse().map(f => [f.y, num(f.ing, 2), num(f.gp, 2), sgn(f.rp, 2), num(f.int, 2), sgn(f.rf, 2), f.imp != null ? sgn(f.imp, 2) : "–"])}), "Secretaría de Hacienda (IMIG) y PIB nominal INDEC; ratios e impulso fiscal: cálculo propio");
+
+// ---- Módulo 7: resultado primario ajustado por el ciclo
+const capbKeys = [{k: "rp", label: "Resultado primario observado", color: C(0)}, {k: "capb", label: "Ajustado por el ciclo", color: C(1)}];
+legend("capb", capbKeys.map(k => ({label: k.label, color: k.color, box: 1})));
+cchart({id: "ch-capb", h: 220, nd: 2, signed: true, unitShort: "% PIB", keys: () => capbKeys,
+  cats: () => FIS.filter(f => f.capb != null).map(f => ({c: f.y, date: new Date(Date.UTC(+f.y, 11, 31)), v: {rp: f.rp, capb: f.capb}, f})), sel: () => st.drill.fis,
+  srcText: "Cálculo propio: Sec. de Hacienda (IMIG), PIB INDEC y brecha HP sobre EMAE",
+  tipExtra: c => [["var(--ink2)", "Brecha de producto (promedio del año)", sgn(c.f.gap, 1) + "%"]].concat(c.f.imp_aj != null ? [["var(--ink2)", "Impulso fiscal ajustado (−Δ ajustado)", sgn(c.f.imp_aj, 2) + " pp"]] : []),
+  onClick: c => { st.drill.fis = c.c; setRange(new Date(Date.UTC(+c.c, 0, 1)), new Date(Date.UTC(+c.c, 11, 31)), null); }});
+foot("capb", [], () => ({head: ["Año", "Resultado primario", "Brecha de producto (%)", "Ajustado por el ciclo", "Impulso ajustado (pp)"], rows: FIS.filter(f => f.capb != null).slice().reverse().map(f => [f.y, sgn(f.rp, 2), sgn(f.gap, 1), sgn(f.capb, 2), f.imp_aj != null ? sgn(f.imp_aj, 2) : "–"])}), "Cálculo propio: Sec. de Hacienda (IMIG), PIB nominal INDEC y brecha de producto HP sobre EMAE (INDEC)");
 
 const lastIPC = ser("ipc_a").p.at(-1)[0];
 document.getElementById("sb-roll").textContent = `Suma móvil de 12 meses, billones de pesos de ${fd(lastIPC, "M")} (deflactado por IPC). Barras: resultado primario.`;
@@ -456,6 +488,7 @@ function simPath() {
   return out;
 }
 const simChart = cchart({id: "ch-sim", h: 200, nd: 1, kind: "line", keys: () => [{k: "d", label: "Deuda, % del PIB", color: C(0)}], cats: simPath, unitShort: "% PIB", srcText: "Simulación con los supuestos elegidos (no es una proyección oficial)"});
+const fanRef = {};
 function simText() {
   Object.keys(OUT).forEach(k => { document.getElementById(OUT[k]).textContent = sgn(sim[k], 1) + "%"; });
   const d = d0e[1], star = d * (sim.r - sim.g) / (100 + sim.g), end = simPath().at(-1).v.d;
@@ -463,9 +496,65 @@ function simText() {
     document.createTextNode("Superávit primario que estabiliza la deuda: "), el("b", null, sgn(star, 2) + "% del PIB"),
     document.createTextNode(` · deuda al cabo de 10 años: `), el("b", null, num(end, 1) + "% del PIB"),
     document.createTextNode(sim.p >= star ? " · con estos supuestos la deuda baja o se estabiliza." : " · con estos supuestos la deuda sube."));
+  if (fanRef.draw) fanRef.draw();
 }
 simText();
 foot("sim", ["deuda_pib", "int_pib", "pot_g"], () => ({head: ["Año", "Deuda % PIB"], rows: simPath().map(c => [c.c, num(c.v.d, 1)])}), "fórmula del Módulo 8 (economía con deuda en una moneda, sin ajuste stock-flujo)");
+
+// ---- Módulo 8: abanico de escenarios (simulación estocástica alrededor de los supuestos)
+{
+  const sd = a => d3.deviation(a) || 0;
+  const gAnn = d3.rollups(S.pib_yoy.data, v => v.length === 4 ? d3.mean(v, q => q[1]) : null, q => q[0].slice(0, 4)).map(x => x[1]).filter(v => v != null);
+  const ipA = new Map(S.int_pib.data.filter(([l]) => /^\d{4}$/.test(l) && +l >= 2004));
+  const rAnn = S.deuda_pib.data.filter(([l]) => ipA.has(l)).map(([l, v]) => ipA.get(l) / v * 100);
+  const SG = {g: sd(gAnn), r: sd(rAnn), p: sd(FIS.map(f => f.rp))};
+  document.getElementById("nt-fan").textContent = `Tamaño de las sorpresas (desvío estándar histórico): crecimiento ${num(SG.g, 1)} pp (PIB anual ${S.pib_yoy.data[0][0].slice(0, 4)}–${gAnn.length + +S.pib_yoy.data[0][0].slice(0, 4) - 1}, INDEC), tasa ${num(SG.r, 1)} pp (intereses/deuda desde 2004, Sec. de Finanzas) y resultado primario ${num(SG.p, 1)} pp (${FIS[0].y}–${FIS.at(-1).y}, Sec. de Hacienda). Las sorpresas de cada año son independientes entre sí. No incluye saltos del tipo de cambio, que en la práctica son el mayor riesgo para la deuda en moneda extranjera.`;
+  let seed;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const nrm = () => Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const N = 2000, T = 10, y0 = +d0e[0].slice(-4);
+  function fanData() {
+    seed = 20261218;
+    const paths = Array.from({length: T + 1}, () => new Float64Array(N));
+    for (let n = 0; n < N; n++) {
+      let d = d0e[1]; paths[0][n] = d;
+      for (let t = 1; t <= T; t++) {
+        const r = sim.r + SG.r * nrm(), g = Math.max(-30, sim.g + SG.g * nrm()), p = sim.p + SG.p * nrm();
+        d = Math.max(0, d * (1 + r / 100) / (1 + g / 100) - p); paths[t][n] = d;
+      }
+    }
+    return paths.map((a, t) => { const s2 = Array.from(a).sort((x, z) => x - z); const q = f => d3.quantileSorted(s2, f);
+      return {c: t ? String(y0 + t) : debtLab(d0e[0]), p10: q(.1), p25: q(.25), p50: q(.5), p75: q(.75), p90: q(.9), up: a.filter(v => v > d0e[1]).length / N}; });
+  }
+  legend("fan", [{label: "Mitad central (25–75%)", color: C(0), box: 1}, {label: "80% de los casos (10–90%)", color: "color-mix(in srgb, var(--s1) 30%, transparent)", box: 1}, {label: "Camino sin sorpresas", color: "var(--ink)", dash: 1}]);
+  const host = document.getElementById("ch-fan");
+  const svg = d3.select(host).append("svg").attr("role", "img").attr("aria-label", "Abanico de trayectorias posibles de la deuda pública en % del PIB");
+  let FD = [];
+  fanRef.draw = () => {
+    if (host.closest("section[hidden]")) return;
+    FD = fanData();
+    const W = host.clientWidth || 600, H = 220, m = {t: 10, r: 10, b: 26, l: 46};
+    svg.attr("viewBox", `0 0 ${W} ${H}`).attr("height", H).selectAll("*").remove();
+    const x = d3.scalePoint(FD.map(f => f.c), [m.l, W - m.r]).padding(0.2);
+    const det = simPath().map(c => c.v.d);
+    const y = d3.scaleLinear([0, d3.max([...FD.map(f => f.p90), ...det]) * 1.05], [H - m.b, m.t]).nice(5);
+    svg.append("g").attr("class", "gridl").selectAll("line").data(y.ticks(5)).join("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y).attr("y2", y);
+    svg.append("g").attr("class", "ax").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(0).tickPadding(6).tickFormat(v => num(v, 0))).call(g => g.select(".domain").remove());
+    const every = Math.ceil(FD.length / Math.max(1, Math.floor((W - m.l) / 60)));
+    svg.append("g").attr("class", "ax").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0).tickFormat((c, i) => i % every === 0 ? c : ""));
+    const ar = (a, b) => d3.area().x(f => x(f.c)).y0(f => y(f[a])).y1(f => y(f[b]));
+    svg.append("path").datum(FD).attr("fill", "var(--s1)").attr("opacity", 0.22).attr("d", ar("p10", "p90"));
+    svg.append("path").datum(FD).attr("fill", "var(--s1)").attr("opacity", 0.5).attr("d", ar("p25", "p75"));
+    svg.append("path").datum(FD).attr("fill", "none").attr("stroke", "var(--s1)").attr("stroke-width", 2).attr("d", d3.line().x(f => x(f.c)).y(f => y(f.p50)));
+    svg.append("path").datum(det).attr("fill", "none").attr("stroke", "var(--ink)").attr("stroke-width", 1.5).attr("stroke-dasharray", "5 4").attr("d", d3.line().x((v, i) => x(FD[i].c)).y(v => y(v)));
+    svg.append("g").selectAll("rect").data(FD).join("rect").attr("x", f => x(f.c) - x.step() / 2).attr("width", x.step()).attr("y", m.t).attr("height", H - m.b - m.t).attr("fill", "transparent")
+      .on("pointermove", (ev, f) => showTip(ev, f.c, [["var(--s1)", "Mediana", num(f.p50, 1) + "% PIB"], ["var(--s1)", "Mitad central", num(f.p25, 0) + "–" + num(f.p75, 0) + "%"], ["var(--s1)", "80% de los casos", num(f.p10, 0) + "–" + num(f.p90, 0) + "%"], ["var(--ink2)", "Casos con más deuda que hoy", num(f.up * 100, 0) + "%"]], "Simulación con supuestos elegidos; no es una proyección oficial"))
+      .on("pointerleave", hideTip);
+    const last = FD.at(-1);
+    rd("fan", `En 10 años, en la mitad de los casos la deuda queda entre **${num(last.p25, 0)}% y ${num(last.p75, 0)}% del PIB**; en el 80%, entre ${num(last.p10, 0)}% y ${num(last.p90, 0)}%. En **${num(last.up * 100, 0)}%** de las simulaciones termina por encima del ${num(d0e[1], 1)}% actual.`);
+  };
+  charts.push(fanRef);
+}
 
 // ============================================================ SECTOR EXTERNO
 const BK = ["bienes", "serv", "ip", "is"], BL = {bienes: "Bienes", serv: "Servicios", ip: "Ingreso primario (rentas)", is: "Ingreso secundario"};
@@ -764,6 +853,14 @@ function card(id, items) {
 }
 const rd = (id, s) => { const n = document.getElementById("rd-" + id); if (n) rich(n, s); };
 const pp = v => num(Math.abs(v), 1);
+function drawCourseNarr() {
+  const ps = vAt(ser("pt_sr").p), pl = vAt(ser("pt_lr").p);
+  if (ps && pl) rd("pt", `Con datos hasta ${fd(pl.d, "M")}, de cada 10% que sube el dólar, unos **${num(ps.v / 10, 1)} puntos** pasan a la inflación en 3 meses y **${num(pl.v / 10, 1)} puntos** a largo plazo` + (pl.pv != null ? ` (hace un año: ${num(pl.pv / 10, 1)}).` : "."));
+  const tp = taylorPath().filter(p => p[0] <= st.to).at(-1), tmT = tp && tamarTEA.find(p => +p[0] === +tp[0]), tm = tmT || (tp && badlarTEA.find(p => +p[0] === +tp[0]));
+  if (tp && tm) { const df = tm[1] - tp[1]; rd("taylor", `En ${fd(tp[0], "M")} la regla sugiere **${num(tp[1], 1)}%** y la ${tmT ? "TAMAR" : "BADLAR"} rinde **${num(tm[1], 1)}%** anual efectivo: ${Math.abs(df) < 2 ? "están cerca" : df < 0 ? `la tasa de mercado está **${num(-df, 1)} puntos por debajo**, una postura más expansiva que la regla` : `la tasa de mercado está **${num(df, 1)} puntos por encima**, una postura más contractiva que la regla`} (con r* = ${num(TY.r, 1)}% y meta = ${TY.p}%).`); }
+  const Y = st.to.getUTCFullYear(), fc = FIS.filter(f => f.capb != null && +f.y <= Y).at(-1);
+  if (fc) rd("capb", `En ${fc.y} el resultado primario fue **${sgn(fc.rp, 2)}% del PIB**; sin el efecto del ciclo, **${sgn(fc.capb, 2)}%**.` + (fc.imp_aj != null ? ` La postura fiscal fue **${fc.imp_aj < -0.3 ? "contractiva" : fc.imp_aj > 0.3 ? "expansiva" : "neutral"}**: el ajustado ${fc.imp_aj < 0 ? "mejoró" : "empeoró"} ${num(Math.abs(fc.imp_aj), 2)} puntos frente a ${+fc.y - 1}.` : ""));
+}
 function drawNarrative() {
   const Y = st.to.getUTCFullYear();
   // ---------------- sector real
@@ -1002,7 +1099,7 @@ document.getElementById("reset").onclick = () => { st.drill = {contrib: false, f
 
 function renderAll() {
   document.getElementById("rangeLabel").textContent = fd(st.from, "M") + " → " + fd(st.to, "M");
-  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr();
+  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr(); drawCourseNarr();
   charts.forEach(c => c.draw());
   tables.forEach(t => t());
 }
