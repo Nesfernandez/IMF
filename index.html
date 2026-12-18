@@ -216,6 +216,17 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <div class="card" id="c-inv"><p class="mod">Módulo 1 · Oferta y productividad</p><h3>¿Se invierte lo suficiente para crecer?</h3><p class="sub">Arriba: qué parte del PIB se destina a inversión (máquinas, construcción). Abajo: el crecimiento "de tendencia" de la economía.</p><div class="legend" id="lg-inv"></div><div class="chart" id="ch-inv"></div><div class="chart" id="ch-inv2"></div><p class="read" id="rd-inv"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>La capacidad de producir depende del capital (máquinas, edificios), del trabajo y de la productividad. Más inversión hoy significa más capacidad mañana. Una tasa de inversión baja limita cuánto puede crecer la economía sin generar inflación.</p></details>
         <div class="foot" id="ft-inv"></div></div>
+      <div class="card" id="c-ga"><p class="mod">Módulo 1 · Contabilidad del crecimiento</p><h3>¿De dónde viene el crecimiento: más máquinas, más gente o más productividad?</h3><p class="sub">Crecimiento anual del PIB repartido en tres aportes, puntos porcentuales. Toque un año para filtrar el tablero.</p>
+        <div class="sim">
+          <div><label for="gaA">Peso del capital en la producción, α <output id="oGaA"></output></label><input id="gaA" type="range" min="0.3" max="0.6" step="0.05"></div>
+          <div><label for="gaD">Desgaste anual del capital, δ <output id="oGaD"></output></label><input id="gaD" type="range" min="3" max="8" step="0.5"></div>
+        </div>
+        <div class="legend" id="lg-ga"></div><div class="chart" id="ch-ga"></div><p class="read" id="rd-ga"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Se supone que la economía produce con <b>capital</b> (máquinas, edificios, rutas) y <b>trabajo</b> (personas ocupadas). Lo que crece el PIB y no se explica por más capital ni por más trabajo es la <b>productividad total de los factores</b> (PTF): mejor tecnología, organización o uso de la capacidad. Como el INDEC no publica el stock de capital, se arma sumando la inversión de cada año y restando el desgaste (δ). El peso del capital (α) es un supuesto: podés moverlo para ver cuánto cambia la conclusión.</p></details>
+        <p class="note" id="nt-ga"></p><div class="foot" id="ft-ga"></div></div>
+      <div class="card" id="c-pf"><p class="mod">Módulo 2 · Producto potencial</p><h3>¿Cuánto puede crecer la economía sin recalentarse? Dos métodos</h3><p class="sub">Crecimiento anual del PIB y del producto potencial estimado de dos maneras, %. Usa los supuestos de la tarjeta anterior.</p><div class="legend" id="lg-pf"></div><div class="chart" id="ch-pf"></div><p class="read" id="rd-pf"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Filtro estadístico (HP)</b>: suaviza la serie del PIB y llama "potencial" a su tendencia. <b>Función de producción</b>: arma el potencial con el capital existente, la tendencia del empleo y la tendencia de la productividad. Si los dos métodos coinciden, la estimación es más confiable. Si el PIB crece más que el potencial varios años seguidos, la economía se recalienta y suele aparecer inflación.</p></details>
+        <div class="foot" id="ft-pf"></div></div>
     </div>
   </section>
 
@@ -394,8 +405,8 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
     <p>Los datos se descargan solos todos los días a las 9:00 desde las fuentes oficiales; cada gráfico indica la fecha de su último dato.</p>
     <h3>Análisis que faltan, por módulo del curso</h3>
     <ul class="road">
-      <li><b>Módulo 1:</b> contabilidad del crecimiento: cuánto del crecimiento viene de más capital, más trabajo o más productividad.</li>
-      <li><b>Módulo 2:</b> otras formas de estimar el producto potencial (función de producción, filtro de Kalman) para comparar con el filtro HP.</li>
+      <li><b>Módulo 1:</b> ajustar el trabajo por horas trabajadas y nivel educativo (capital humano) en la contabilidad del crecimiento.</li>
+      <li><b>Módulo 2:</b> filtro de Kalman y modelos multivariados del producto potencial, para comparar con los dos métodos actuales.</li>
       <li><b>Módulo 6:</b> rentabilidad de los bancos y pruebas de estrés: la serie oficial de rentabilidad en datos.gob.ar se corta en 2019.</li>
       <li><b>Módulo 7:</b> multiplicadores fiscales: cuánto cambia la actividad por cada peso de ajuste o de gasto.</li>
       <li><b>Módulo 8:</b> agregar al abanico de la deuda los saltos del tipo de cambio y la relación entre las sorpresas.</li>
@@ -407,6 +418,7 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <li><b>Producto potencial:</b> el filtro HP corrige sus últimos meses cuando llegan datos nuevos; la brecha más reciente puede cambiar.</li>
       <li><b>Deuda pública y externa:</b> se publican por trimestre y con varios meses de demora.</li>
       <li><b>Curva de Phillips:</b> compara inflación con expectativas del REM; los años de inflación muy alta (2023–2024) pesan mucho en la recta.</li>
+      <li><b>Contabilidad del crecimiento:</b> el INDEC no publica el stock de capital; se arma con la inversión y supuestos (α, δ y valor inicial) que cambian el reparto entre capital y productividad.</li>
       <li><b>Métrica ARA:</b> usa reservas brutas y aproximaciones del dinero en dólares, por lo que sobreestima la cobertura.</li>
       <li><b>Pobreza:</b> se publica por semestre; el último dato puede tener varios meses.</li>
       <li><b>Traspaso del dólar a precios:</b> estimación estadística simple; no separa el efecto del dólar de otros shocks del mismo mes.</li>

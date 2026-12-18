@@ -702,6 +702,32 @@ phil_fit = {"slope": round(_b, 2) if _b is not None else None, "icpt": round(flo
             "r": round(float(np.corrcoef(_x, _y)[0, 1]), 2) if _b is not None else None, "n": len(phil)}
 print("Phillips:", phil_fit)
 
+# ---------------------------------------------------------------- Módulos 1–2: contabilidad del crecimiento (insumos anuales)
+# PIB e inversión (IBIF) a precios de 2004 (INDEC) y personas ocupadas (EPH, total aglomerados, INDEC).
+p = get(SERIES_API + "?ids=49.2_TAEO_0_0_30&limit=1000&format=csv", "eph_ocupados.csv")
+ocq = defaultdict(list)
+for x in read_csv(p):
+    v = fnum(x["total_aglomerados_eph_ocupados"])
+    if v is not None:
+        ocq[x["indice_tiempo"][:4]].append(v)
+ga_y = defaultdict(lambda: [0.0, 0.0, 0])
+for (d, y_), (_, i_) in zip(pib, comp["i"][1]):
+    if y_ is not None and i_ is not None:
+        a = ga_y[d[:4]]; a[0] += y_; a[1] += i_; a[2] += 1
+yrs = sorted(k for k, a in ga_y.items() if a[2] == 4 and int(k) >= 2004)
+Lraw = {k: sum(v) / len(v) for k, v in ocq.items() if len(v) == 4}
+growth_rows = []
+for k in yrs:
+    L, interp = Lraw.get(k), False
+    if L is None:  # año con trimestres faltantes en la EPH: interpolación geométrica entre años completos
+        prev = max((z for z in Lraw if z < k), default=None); nxt = min((z for z in Lraw if z > k), default=None)
+        if prev and nxt:
+            w = (int(k) - int(prev)) / (int(nxt) - int(prev)); L = Lraw[prev] ** (1 - w) * Lraw[nxt] ** w; interp = True
+    if L is None:
+        continue
+    growth_rows.append({"y": k, "Y": round(ga_y[k][0] / 1000, 1), "I": round(ga_y[k][1] / 1000, 1), "L": round(L, 1), "interp": interp})
+print("contabilidad del crecimiento:", growth_rows[0]["y"], "a", growth_rows[-1]["y"], "; años interpolados:", [r["y"] for r in growth_rows if r["interp"]])
+
 # ---------------------------------------------------------------- Módulo 6: solidez del sistema financiero (BCRA)
 FSI = [("irreg", "332.2_SISTEMA_FIADA__53", "Irregularidad de la cartera de préstamos al sector privado", "% de las financiaciones"),
        ("capital", "332.2_SISTEMA_FIAL___49", "Integración de capital (capital regulatorio / activos ponderados por riesgo)", "%"),
@@ -741,6 +767,7 @@ out = {
     "ara": ara,
     "phil": phil,
     "phil_fit": phil_fit,
+    "growth": growth_rows,
 }
 vacias = [k for k, v in S.items() if not v["data"]]
 if vacias:

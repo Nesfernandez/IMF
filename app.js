@@ -462,6 +462,62 @@ const tyChart = tchart({id: "ch-taylor", h: 230, nd: 1, unitShort: "%", series: 
   i.addEventListener("input", () => { TY[k] = +i.value; document.getElementById(o).textContent = num(TY[k], k === "r" ? 1 : 0) + "%"; tyChart.cfg.tipNote = "regla con r* = " + num(TY.r, 1) + "% y meta = " + TY.p + "%"; tyChart.draw(); drawCourseNarr(); });
 });
 
+// ============================================================ Módulos 1–2: contabilidad del crecimiento y potencial por función de producción
+const GR = M.growth, GA = {a: 0.4, d: 5};
+function hpA(y, lam = 100) { // filtro HP para datos anuales: resuelve (I + λ·D'D)·τ = y
+  const n = y.length, A = Array.from({length: n}, (_, i) => Array.from({length: n}, (_, j) => +(i === j)));
+  for (let t = 0; t < n - 2; t++) { const c = [1, -2, 1]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) A[t + i][t + j] += lam * c[i] * c[j]; }
+  const b = y.slice();
+  for (let i = 0; i < n; i++) { let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r; [A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]];
+    for (let r = i + 1; r < n; r++) { const f = A[r][i] / A[i][i]; if (!f) continue; for (let c = i; c < n; c++) A[r][c] -= f * A[i][c]; b[r] -= f * b[i]; } }
+  const x = Array(n).fill(0); for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let c = i + 1; c < n; c++) s -= A[i][c] * x[c]; x[i] = s / A[i][i]; } return x;
+}
+function gaCalc() {
+  const a = GA.a, d = GA.d / 100, n = GR.length;
+  const g = Math.pow(GR[n - 1].Y / GR[0].Y, 1 / (n - 1)) - 1;
+  const K = [GR[0].I / (g + d)]; // capital inicial: estado estacionario (inversión / (crecimiento + desgaste))
+  for (let t = 1; t < n; t++) K.push((1 - d) * K[t - 1] + GR[t - 1].I);
+  const lnA = GR.map((r, t) => Math.log(r.Y) - a * Math.log(K[t]) - (1 - a) * Math.log(r.L));
+  const tA = hpA(lnA), tL = hpA(GR.map(r => Math.log(r.L))), tY = hpA(GR.map(r => Math.log(r.Y)));
+  const lnYp = GR.map((r, t) => tA[t] + a * Math.log(K[t]) + (1 - a) * tL[t]);
+  return GR.map((r, t) => t === 0 ? null : {y: r.y, interp: r.interp || GR[t - 1].interp, gy: (r.Y / GR[t - 1].Y - 1) * 100,
+    k: a * Math.log(K[t] / K[t - 1]) * 100, l: (1 - a) * Math.log(r.L / GR[t - 1].L) * 100, ptf: (lnA[t] - lnA[t - 1]) * 100,
+    pf: (lnYp[t] - lnYp[t - 1]) * 100, hp: (tY[t] - tY[t - 1]) * 100, gapPF: (Math.log(r.Y) - lnYp[t]) * 100, ky: K[t] / r.Y}).filter(Boolean);
+}
+const gaKeys = [{k: "k", label: "Capital", color: C(0)}, {k: "l", label: "Trabajo", color: C(1)}, {k: "ptf", label: "Productividad (PTF)", color: C(2)}];
+legend("ga", gaKeys.map(k => ({label: k.label, color: k.color, box: 1})));
+const gaChart = cchart({id: "ch-ga", h: 240, nd: 1, stack: true, signed: true, unitShort: "pp", keys: () => gaKeys, aria: "Aportes del capital, el trabajo y la productividad al crecimiento del PIB",
+  cats: () => gaCalc().map(r => ({c: r.y, date: new Date(Date.UTC(+r.y, 11, 31)), v: {k: r.k, l: r.l, ptf: r.ptf}, r})), sel: () => st.drill.fis,
+  tipExtra: c => [["var(--ink)", "Crecimiento del PIB", sgn(c.r.gy, 1) + "%"]].concat(c.r.interp ? [["var(--ink2)", "Empleo interpolado (faltan trimestres de la EPH)", ""]] : []),
+  srcText: "Cálculo propio: PIB e inversión a precios de 2004 y ocupados EPH (INDEC)",
+  onClick: c => { st.drill.fis = c.c; setRange(new Date(Date.UTC(+c.c, 0, 1)), new Date(Date.UTC(+c.c, 11, 31)), null); }});
+const pfKeys = [{k: "gy", label: "PIB observado", color: C(0)}, {k: "pf", label: "Potencial: función de producción", color: C(1)}, {k: "hp", label: "Potencial: filtro estadístico (HP)", color: C(2), dash: "6 4"}];
+legend("pf", pfKeys.map(k => ({label: k.label, color: k.color, dash: k.dash ? 1 : 0})));
+const pfChart = cchart({id: "ch-pf", h: 230, nd: 1, kind: "line", signed: true, unitShort: "%", keys: () => pfKeys, aria: "Crecimiento del PIB y del producto potencial por dos métodos",
+  cats: () => gaCalc().map(r => ({c: r.y, date: new Date(Date.UTC(+r.y, 11, 31)), v: {gy: r.gy, pf: r.pf, hp: r.hp}, r})),
+  tipExtra: c => [["var(--ink2)", "Brecha de producto (función de producción)", sgn(c.r.gapPF, 1) + "%"]], srcText: "Cálculo propio sobre datos de INDEC"});
+const gaRows = () => gaCalc().slice().reverse().map(r => [r.y + (r.interp ? "*" : ""), sgn(r.gy, 1), sgn(r.k, 2), sgn(r.l, 2), sgn(r.ptf, 2), sgn(r.pf, 1), sgn(r.hp, 1), sgn(r.gapPF, 1), num(r.ky, 2)]);
+const gaHead = ["Año", "PIB (%)", "Capital (pp)", "Trabajo (pp)", "PTF (pp)", "Potencial FP (%)", "Potencial HP (%)", "Brecha FP (%)", "Capital / PIB"];
+const GA_SRC = ["INDEC – Oferta y demanda globales (precios de 2004) y EPH (ocupados, total aglomerados)", "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-9-47", "cálculo propio; * empleo interpolado · Último dato: " + GR.at(-1).y];
+foot("ga", [], () => ({head: gaHead, rows: gaRows()}), GA_SRC);
+foot("pf", [], () => ({head: gaHead, rows: gaRows()}), GA_SRC);
+document.getElementById("nt-ga").textContent = "Supuestos: función Cobb-Douglas; capital armado con la inversión anual (método de inventario permanente) desde un valor inicial de equilibrio en 2004; trabajo = personas ocupadas de la EPH (31 aglomerados urbanos), sin ajustar por horas ni educación. En 2007, 2015 y 2016 la EPH no tiene los 4 trimestres y el empleo se interpola.";
+function drawGa() { gaChart.draw(); pfChart.draw(); drawGaNarr(); }
+[["gaA", "a", "oGaA", v => num(v, 2)], ["gaD", "d", "oGaD", v => num(v, 1) + "%"]].forEach(([id, k, o, f]) => {
+  const i = document.getElementById(id); i.value = GA[k]; document.getElementById(o).textContent = f(GA[k]);
+  i.addEventListener("input", () => { GA[k] = +i.value; document.getElementById(o).textContent = f(GA[k]); drawGa(); });
+});
+function drawGaNarr() {
+  const Y = st.to.getUTCFullYear(), Y0 = st.from.getUTCFullYear(), r = gaCalc().filter(x => +x.y >= Y0 && +x.y <= Y);
+  if (!r.length) { rd("ga", "No hay años completos en el período elegido."); rd("pf", ""); return; }
+  const m = k => d3.mean(r, x => x[k]), a = r[0].y, b = r.at(-1).y;
+  rd("ga", `${a === b ? "En " + a : "Entre " + a + " y " + b + ", en promedio por año"}, el PIB ${m("gy") >= 0 ? "creció" : "cayó"} **${num(Math.abs(m("gy")), 1)}%**: el capital aportó **${sgn(m("k"), 1)} pp**, el trabajo **${sgn(m("l"), 1)} pp** y la productividad **${sgn(m("ptf"), 1)} pp**. ` +
+    (m("ptf") < -0.2 ? "La productividad **restó**: se sumaron trabajadores y máquinas, pero se produjo menos por cada uno." : m("ptf") > 0.2 ? "La productividad **sumó**: se produjo más con los mismos recursos." : "La productividad casi no cambió."));
+  const l = r.at(-1);
+  rd("pf", `En ${l.y}, el potencial creció **${sgn(l.pf, 1)}%** con la función de producción y **${sgn(l.hp, 1)}%** con el filtro HP; el PIB creció ${sgn(l.gy, 1)}%. Según la función de producción, la economía estaba **${num(Math.abs(l.gapPF), 1)}% ${l.gapPF >= 0 ? "por encima" : "por debajo"}** de su potencial.` +
+    (r.length > 1 ? ` Promedio ${a}–${b}: potencial ${sgn(m("pf"), 1)}% (función de producción) y ${sgn(m("hp"), 1)}% (HP).` : ""));
+}
+
 // ============================================================ SECTOR PÚBLICO
 const fisKeys = [{k: "rp", label: "Resultado primario", color: C(0)}, {k: "rf", label: "Resultado financiero", color: C(1)}];
 const fisCats = () => FIS.map(f => ({c: f.y, date: new Date(Date.UTC(+f.y, 11, 31)), v: {rp: f.rp, rf: f.rf}, f}));
@@ -1176,7 +1232,7 @@ document.getElementById("reset").onclick = () => { st.drill = {contrib: false, f
 
 function renderAll() {
   document.getElementById("rangeLabel").textContent = fd(st.from, "M") + " → " + fd(st.to, "M");
-  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr(); drawCourseNarr();
+  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr(); drawCourseNarr(); drawGaNarr();
   charts.forEach(c => c.draw());
   tables.forEach(t => t());
 }
