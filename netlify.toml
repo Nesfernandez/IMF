@@ -1,0 +1,7 @@
+# Netlify construye el sitio desde este repositorio: descarga los datos oficiales y publica la carpeta dist.
+[build]
+  command = "python build_data.py --refresh && mkdir -p dist && cp index.html app.js data.js dist/ && test $(stat -c%s dist/data.js) -gt 150000"
+  publish = "dist"
+
+[build.environment]
+  PYTHON_VERSION = "3.12"
