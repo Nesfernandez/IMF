@@ -976,14 +976,28 @@ function setRange(a, b, preset) {
   save(); renderAll();
 }
 function applyPreset(i) { setRange(presetFrom(i), DMAX, i); }
-function setSector(s) {
+// La barra de filtros queda fija arriba en pantallas grandes: el desplazamiento descuenta su altura real.
+const barH = () => { const b = document.querySelector(".bar"); return b && getComputedStyle(b).position === "sticky" ? b.offsetHeight : 0; };
+const syncPad = () => document.documentElement.style.scrollPaddingTop = (barH() + 16) + "px";
+function goToSector(s) {
+  const t = s === "all" ? document.getElementById("kpis") : document.querySelector(`section.sec[data-sector="${s}"]`);
+  if (!t) return;
+  syncPad();
+  const y = t.getBoundingClientRect().top + scrollY - barH() - 16;
+  scrollTo({top: Math.max(0, y), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  const h = s === "all" ? null : t.querySelector("h2");
+  if (h) { h.tabIndex = -1; h.focus({preventScroll: true}); }
+}
+function setSector(s, go) {
   st.sector = s;
   document.querySelectorAll("section.sec[data-sector]").forEach(x => { x.hidden = !(s === "all" || x.dataset.sector === s); });
   [...document.querySelectorAll("#sectors button")].forEach(x => x.setAttribute("aria-pressed", String(x.dataset.s === s)));
+  try { history.replaceState(null, "", s === "all" ? location.pathname + location.search : "#" + s); } catch (e) {}
   save(); renderAll();
+  if (go) requestAnimationFrame(() => goToSector(s));
 }
 PRESETS.forEach(([l], i) => { const b = el("button", "chip", l); b.type = "button"; b.onclick = () => applyPreset(i); document.getElementById("presets").append(b); });
-SECTORS.forEach(([k, l]) => { const b = el("button", "chip", l); b.type = "button"; b.dataset.s = k; b.onclick = () => setSector(k); document.getElementById("sectors").append(b); });
+SECTORS.forEach(([k, l]) => { const b = el("button", "chip", l); b.type = "button"; b.dataset.s = k; b.onclick = () => setSector(k, true); document.getElementById("sectors").append(b); });
 document.getElementById("reset").onclick = () => { st.drill = {contrib: false, fis: null, bop: false}; drawContribChrome(); drawBopChrome(); setSector("all"); applyPreset(1); };
 
 function renderAll() {
@@ -992,11 +1006,24 @@ function renderAll() {
   charts.forEach(c => c.draw());
   tables.forEach(t => t());
 }
+// Apariencia: clara u oscura. La primera vez sigue la configuración del equipo; después recuerda la elección.
+{
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  const cur = () => document.documentElement.dataset.theme || (mq.matches ? "dark" : "light");
+  const paint = () => document.querySelectorAll(".theme button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === cur())));
+  document.querySelectorAll(".theme button").forEach(b => b.onclick = () => {
+    document.documentElement.dataset.theme = b.dataset.t;
+    try { localStorage.setItem("macro-ar-theme", b.dataset.t); } catch (e) {}
+    paint();
+  });
+  mq.addEventListener("change", paint); paint();
+}
 headline();
+{ const h = location.hash.slice(1); if (SECTORS.some(([k]) => k === h)) st.sector = h; }
 document.querySelectorAll("section.sec[data-sector]").forEach(x => { x.hidden = !(st.sector === "all" || x.dataset.sector === st.sector); });
 [...document.querySelectorAll("#sectors button")].forEach(x => x.setAttribute("aria-pressed", String(x.dataset.s === st.sector)));
 setRange(st.from, st.to, st.preset);
-let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { drawTimeline(); charts.forEach(c => c.draw()); }, 120); });
+let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { syncPad(); drawTimeline(); charts.forEach(c => c.draw()); }, 120); });
 ro.observe(document.querySelector("main"));
 addEventListener("claude:export", e => e.detail.setRows("#ram", RAM.map(([s, l], i) => ({Sector: s, Indicador: l, Probabilidad: ramSaved[`ram-p-${i}`] || "Sin calificar", Impacto: ramSaved[`ram-i-${i}`] || "Sin calificar"}))));
 }
