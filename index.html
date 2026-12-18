@@ -153,6 +153,11 @@ footer ul{padding-left:18px;columns:2 300px}
 details.how{margin-top:8px;font-size:14px}
 details.how summary{cursor:pointer;font-weight:700;color:var(--s1);min-height:32px;display:flex;align-items:center}
 details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
+details.tech summary{color:var(--ink2)}
+dl.tech{margin:6px 0 0;display:grid;grid-template-columns:minmax(0,1fr);gap:2px 0;max-width:80ch;line-height:1.5}
+dl.tech dt{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);margin-top:8px}
+dl.tech dd{margin:0;color:var(--ink)}
+dl.tech sub,dl.tech sup{font-size:.75em;line-height:0}
 .seg{display:inline-flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px}
 .hb .dl{font-size:12.5px;font-weight:700}
 .hb .dl.up{color:var(--good)}.hb .dl.dn{color:var(--bad)}
@@ -378,6 +383,22 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <div class="tbl" style="max-height:none"><table class="ram" id="ram"><thead><tr><th>Sector</th><th>Indicador</th><th>Último</th><th>Hace 1 año</th><th>Dirección</th><th>Probabilidad</th><th>Impacto</th></tr></thead><tbody></tbody></table></div>
       <p class="note">"Mejora/empeora" sigue la convención del curso (por ejemplo, menos inflación o más reservas = mejora). Las calificaciones se guardan solo en este navegador.</p>
     </div>
+  </section>
+
+  <section class="sec" id="sec-met">
+    <div class="sech"><h2>Metodología general</h2><p>Convenciones que valen para todo el tablero. Cada tarjeta tiene además su <b>ficha técnica</b> con datos, fórmulas, parámetros, límites y referencias.</p></div>
+    <dl class="glos">
+      <dt>Fuentes</dt><dd>Solo organismos oficiales: INDEC (cuentas nacionales, EMAE, IPC, EPH, balanza de pagos, comercio exterior, deuda externa), BCRA (API de Estadísticas v4, índice de tipo de cambio real, REM), Secretaría de Hacienda (IMIG y recaudación de ARCA), Secretaría de Finanzas (datos trimestrales de la deuda) y Secretaría de Trabajo (SIPA). Varias series se leen de la API Series de Tiempo de datos.gob.ar, que replica a esos organismos. No se usan consultoras, medios ni estimaciones privadas.</dd>
+      <dt>Actualización</dt><dd>Todos los días a las 9:00 (hora argentina) un script en Python descarga de nuevo todas las fuentes, recalcula todo y publica el sitio. Si una fuente falla o devuelve una serie vacía, el proceso se detiene y queda publicada la versión anterior: nunca se completa un dato a mano.</dd>
+      <dt>Frecuencias</dt><dd>Los datos diarios se pasan a mensuales con el promedio del mes (tasas, tipo de cambio, agregados monetarios) o con el último dato del mes (reservas y otros saldos). Los anuales se arman solo con años completos: 12 meses o 4 trimestres.</dd>
+      <dt>Variaciones</dt><dd>Interanual = valor contra el mismo período del año anterior (12 meses o 4 trimestres), para evitar la estacionalidad. Mensual = contra el mes previo.</dd>
+      <dt>Pesos constantes</dt><dd>Los montos en pesos se deflactan con el IPC nacional del INDEC y se expresan en pesos del último mes con dato. La variación mensual oficial que publica el BCRA completa los meses que aún no están en datos.gob.ar.</dd>
+      <dt>Ratios sobre PIB</dt><dd>PIB nominal anual del INDEC (promedio de los 4 trimestres, que el INDEC publica anualizados). Para pasarlo a dólares se usa el tipo de cambio mayorista A3500 promedio del año.</dd>
+      <dt>Cálculos propios</dt><dd>Los marcados «cálculo propio» (brechas de producto, potencial, traspaso, Phillips, regla de Taylor, resultado ajustado por el ciclo, multiplicador, abanico de deuda, métrica ARA, aproximación a reservas netas) aplican métodos del curso MDSx del FMI a los datos oficiales. Están programados desde cero en Python (numpy) y JavaScript, sin paquetes econométricos, y cada ficha detalla la fórmula exacta. No son cifras oficiales.</dd>
+      <dt>Controles</dt><dd>En cada descarga se verifica que los rubros de gasto sumen el gasto primario del IMIG y que la deuda externa por sector sume el total del INDEC. También que ninguna serie llegue vacía y que el archivo de datos tenga un tamaño mínimo antes de publicarlo.</dd>
+      <dt>Reproducibilidad</dt><dd>Las simulaciones y los remuestreos usan semillas fijas, así que dos personas ven los mismos resultados con los mismos datos. Con «Ver datos» se puede ver y copiar la tabla detrás de cada gráfico.</dd>
+      <dt>Revisiones</dt><dd>Los organismos corrigen datos recientes (EMAE, PIB, balanza de pagos), y los filtros estadísticos cambian sus últimos valores al llegar datos nuevos. Las conclusiones sobre los últimos meses son siempre provisorias.</dd>
+    </dl>
   </section>
 
   <section class="sec" id="sec-glos">
