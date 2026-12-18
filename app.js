@@ -561,6 +561,29 @@ cchart({id: "ch-capb", h: 220, nd: 2, signed: true, unitShort: "% PIB", keys: ()
   onClick: c => { st.drill.fis = c.c; setRange(new Date(Date.UTC(+c.c, 0, 1)), new Date(Date.UTC(+c.c, 11, 31)), null); }});
 foot("capb", [], () => ({head: ["Año", "Resultado primario", "Brecha de producto (%)", "Ajustado por el ciclo", "Impulso ajustado (pp)"], rows: FIS.filter(f => f.capb != null).slice().reverse().map(f => [f.y, sgn(f.rp, 2), sgn(f.gap, 1), sgn(f.capb, 2), f.imp_aj != null ? sgn(f.imp_aj, 2) : "–"])}), "Cálculo propio: Sec. de Hacienda (IMIG), PIB nominal INDEC y brecha de producto HP sobre EMAE (INDEC)");
 
+// ---- Módulo 7: multiplicadores fiscales (rangos de referencia del FMI aplicados al impulso ajustado)
+const MULB = [["bajo", "Bajo (0,1–0,3)", 0.2], ["medio", "Medio (0,4–0,6)", 0.5], ["alto", "Alto (0,7–1,0)", 0.85]];
+const MUL = {v: 0.5};
+const multKeys = [{k: "imp", label: "Impulso fiscal (% del PIB)", color: C(1)}, {k: "ef", label: "Efecto en el crecimiento (pp)", color: C(0)}];
+legend("mult", multKeys.map(k => ({label: k.label, color: k.color, box: 1})));
+const multRows = () => FIS.filter(f => f.imp_aj != null).map(f => ({c: f.y, date: new Date(Date.UTC(+f.y, 11, 31)), v: {imp: f.imp_aj, ef: f.imp_aj * MUL.v}, f}));
+const multChart = cchart({id: "ch-mult", h: 220, nd: 2, signed: true, unitShort: "", keys: () => multKeys, cats: multRows, sel: () => st.drill.fis, aria: "Impulso fiscal y efecto estimado sobre el crecimiento",
+  tipExtra: c => [["var(--ink2)", "Multiplicador usado", num(MUL.v, 2)]], srcText: "Cálculo propio: impulso con datos de Hacienda e INDEC; multiplicador de referencia del FMI",
+  onClick: c => { st.drill.fis = c.c; setRange(new Date(Date.UTC(+c.c, 0, 1)), new Date(Date.UTC(+c.c, 11, 31)), null); }});
+foot("mult", [], () => ({head: ["Año", "Impulso fiscal (% PIB)", "Efecto, multiplicador bajo 0,1–0,3 (pp)", "Medio 0,4–0,6 (pp)", "Alto 0,7–1,0 (pp)", "Con el valor elegido (pp)"],
+  rows: FIS.filter(f => f.imp_aj != null).slice().reverse().map(f => [f.y, sgn(f.imp_aj, 2), sgn(f.imp_aj * 0.1, 2) + " a " + sgn(f.imp_aj * 0.3, 2), sgn(f.imp_aj * 0.4, 2) + " a " + sgn(f.imp_aj * 0.6, 2), sgn(f.imp_aj * 0.7, 2) + " a " + sgn(f.imp_aj, 2), sgn(f.imp_aj * MUL.v, 2)])}),
+  ["FMI – Batini, Eyraud y Weber (2014), WP/14/93, cuadro 6", "https://www.imf.org/external/pubs/ft/wp/2014/wp1493.pdf", "impulso: cálculo propio con Sec. de Hacienda (IMIG), PIB INDEC y brecha HP"]);
+function setMul(v) { MUL.v = v; const i = document.getElementById("mulV"); i.value = v; document.getElementById("oMulV").textContent = num(v, 2); drawMultSeg(); multChart.draw(); drawMultNarr(); tables.forEach(t => t()); }
+function drawMultSeg() { seg("sw-mult", MULB.map(([k, l]) => [k, l]), () => (MULB.find(b => Math.abs(b[2] - MUL.v) < 1e-9) || [""])[0], k => setMul(MULB.find(b => b[0] === k)[2])); }
+document.getElementById("mulV").addEventListener("input", e => setMul(+e.target.value));
+function drawMultNarr() {
+  const Y = st.to.getUTCFullYear(), f = FIS.filter(x => x.imp_aj != null && +x.y <= Y).at(-1);
+  if (!f) return rd("mult", "");
+  const dir = f.imp_aj > 0 ? "sumó" : "restó", a = Math.abs(f.imp_aj);
+  rd("mult", `En ${f.y} el impulso fiscal fue **${sgn(f.imp_aj, 2)}% del PIB** (${f.imp_aj > 0 ? "expansivo" : "contractivo"}). Con un multiplicador de ${num(MUL.v, 2)}, la política fiscal ${dir} unos **${num(a * MUL.v, 2)} puntos** al crecimiento de ese año. Con todo el rango del FMI (0,1 a 1,0), el efecto va de ${num(a * 0.1, 2)} a ${num(a, 2)} puntos.`);
+}
+{ const i = document.getElementById("mulV"); i.value = MUL.v; document.getElementById("oMulV").textContent = num(MUL.v, 2); drawMultSeg(); } // el gráfico y el texto se dibujan en renderAll
+
 const lastIPC = ser("ipc_a").p.at(-1)[0];
 document.getElementById("sb-roll").textContent = `Suma móvil de 12 meses, billones de pesos de ${fd(lastIPC, "M")} (deflactado por IPC). Barras: resultado primario.`;
 const rollS = () => [{label: "Ingresos totales", data: ROLL.map(r => [r.d, r.ing]), color: C(0), freq: "M"}, {label: "Gasto primario", data: ROLL.map(r => [r.d, r.gp]), color: C(1), freq: "M"}];
@@ -1232,7 +1255,7 @@ document.getElementById("reset").onclick = () => { st.drill = {contrib: false, f
 
 function renderAll() {
   document.getElementById("rangeLabel").textContent = fd(st.from, "M") + " → " + fd(st.to, "M");
-  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr(); drawCourseNarr(); drawGaNarr();
+  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr(); drawCourseNarr(); drawGaNarr(); drawMultNarr();
   charts.forEach(c => c.draw());
   tables.forEach(t => t());
 }

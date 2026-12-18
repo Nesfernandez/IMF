@@ -294,6 +294,12 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <div class="card" id="c-capb"><p class="mod">Módulo 7 · Postura fiscal</p><h3>¿El resultado mejora por esfuerzo propio o por la actividad?</h3><p class="sub">Resultado primario observado y ajustado por el ciclo económico, % del PIB potencial. Toque un año para ver el detalle.</p><div class="legend" id="lg-capb"></div><div class="chart" id="ch-capb"></div><p class="read" id="rd-capb"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>Cuando la economía crece por encima de su tendencia se recauda más sin cambiar impuestos, y el resultado mejora "solo". El <b>resultado ajustado por el ciclo</b> quita ese efecto para mostrar la <b>postura fiscal</b>: lo que depende de las decisiones del gobierno. Si el ajustado sube de un año a otro, la política fiscal fue contractiva; si baja, expansiva.</p></details>
         <p class="note">Supuestos estándar del curso: los ingresos acompañan al PIB uno a uno (elasticidad 1) y el gasto primario no depende del ciclo. Brecha de producto: promedio anual del filtro HP sobre el EMAE, que se revisa al llegar datos nuevos.</p><div class="foot" id="ft-capb"></div></div>
+      <div class="card" id="c-mult"><p class="mod">Módulo 7 · Multiplicadores fiscales</p><h3>¿Cuánto empujó o frenó la política fiscal a la actividad?</h3><p class="sub">Impulso fiscal (cambio del resultado ajustado por el ciclo, % del PIB) y su efecto estimado sobre el crecimiento del año, puntos porcentuales.</p>
+        <div class="seg" role="group" aria-label="Tamaño del multiplicador" id="sw-mult"></div>
+        <div class="sim"><div><label for="mulV">Multiplicador del primer año <output id="oMulV"></output></label><input id="mulV" type="range" min="0" max="1" step="0.05"></div></div>
+        <div class="legend" id="lg-mult"></div><div class="chart" id="ch-mult"></div><p class="read" id="rd-mult"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>El <b>multiplicador</b> dice cuánto cambia el PIB por cada peso de ajuste o de estímulo fiscal. Con un multiplicador de 0,5, un ajuste de 1% del PIB resta medio punto al crecimiento de ese año. El FMI agrupa a los países en tres rangos según sus características: <b>bajo (0,1–0,3)</b>, <b>medio (0,4–0,6)</b> y <b>alto (0,7–1,0)</b>. Suele ser bajo en economías abiertas, con deuda alta o con tipo de cambio flexible, y más alto en recesiones. Un estudio del Banco Mundial (Anós-Casero y otros, 2010) estimó para Argentina un multiplicador cercano a cero.</p></details>
+        <p class="note">No es una estimación propia del multiplicador: aplica rangos de referencia del FMI (Batini, Eyraud y Weber, 2014, «A Simple Method to Compute Fiscal Multipliers», documento de trabajo 14/93, cuadro 6) al impulso fiscal calculado con datos oficiales. Impulso positivo = política expansiva.</p><div class="foot" id="ft-mult"></div></div>
       <div class="card" id="c-ytd"><p class="mod">Módulo 7 · Política fiscal</p><h3 id="h-ytd">¿Cómo viene este año frente al anterior?</h3><p class="sub" id="sb-ytd"></p><div class="seg" role="group" aria-label="Ver ingresos o gastos" id="sw-ytd"></div><div id="ch-ytd"></div><p class="read" id="rd-ytd"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>Compara los mismos meses de los dos años en pesos de igual poder de compra (ajustados por inflación). La barra muestra el monto del año actual; el número de la derecha, cuánto creció o cayó en términos reales.</p></details>
         <div class="foot" id="ft-ytd"></div></div>
@@ -408,7 +414,7 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <li><b>Módulo 1:</b> ajustar el trabajo por horas trabajadas y nivel educativo (capital humano) en la contabilidad del crecimiento.</li>
       <li><b>Módulo 2:</b> filtro de Kalman y modelos multivariados del producto potencial, para comparar con los dos métodos actuales.</li>
       <li><b>Módulo 6:</b> rentabilidad de los bancos y pruebas de estrés: la serie oficial de rentabilidad en datos.gob.ar se corta en 2019.</li>
-      <li><b>Módulo 7:</b> multiplicadores fiscales: cuánto cambia la actividad por cada peso de ajuste o de gasto.</li>
+      <li><b>Módulo 7:</b> estimar un multiplicador propio para Argentina (modelo de vectores autorregresivos), en lugar de usar los rangos de referencia del FMI.</li>
       <li><b>Módulo 8:</b> agregar al abanico de la deuda los saltos del tipo de cambio y la relación entre las sorpresas.</li>
       <li><b>Módulo 11:</b> reservas netas completas (descontando swap con China y otros pasivos) y la métrica ARA con deuda de corto plazo por plazo residual.</li>
     </ul>
@@ -419,6 +425,7 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <li><b>Deuda pública y externa:</b> se publican por trimestre y con varios meses de demora.</li>
       <li><b>Curva de Phillips:</b> compara inflación con expectativas del REM; los años de inflación muy alta (2023–2024) pesan mucho en la recta.</li>
       <li><b>Contabilidad del crecimiento:</b> el INDEC no publica el stock de capital; se arma con la inversión y supuestos (α, δ y valor inicial) que cambian el reparto entre capital y productividad.</li>
+      <li><b>Multiplicadores fiscales:</b> el efecto sobre la actividad es ilustrativo; aplica rangos generales del FMI, no un multiplicador medido para Argentina.</li>
       <li><b>Métrica ARA:</b> usa reservas brutas y aproximaciones del dinero en dólares, por lo que sobreestima la cobertura.</li>
       <li><b>Pobreza:</b> se publica por semestre; el último dato puede tener varios meses.</li>
       <li><b>Traspaso del dólar a precios:</b> estimación estadística simple; no separa el efecto del dólar de otros shocks del mismo mes.</li>
