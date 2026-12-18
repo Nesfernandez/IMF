@@ -96,7 +96,7 @@ th{font-weight:700;position:sticky;top:0;background:var(--panel)}
 .dlab{font-size:12px;font-weight:700;font-family:Manrope,sans-serif}
 .hl{stroke:var(--ink);stroke-width:2}
 /* tooltip */
-#totop{position:fixed;z-index:40;right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--bg);font:700 14px Manrope,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.22);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+#totop{position:fixed;z-index:40;right:max(16px,env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--bg);font:700 14px Manrope,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.22);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
 #totop.on{opacity:1;transform:none;pointer-events:auto}
 #totop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:600px){#totop{padding:0 14px}}
