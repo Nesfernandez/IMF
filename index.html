@@ -127,6 +127,7 @@ th{font-weight:700;position:sticky;top:0;background:var(--panel)}
 .st{display:inline-flex;align-items:center;gap:5px;font-weight:700}
 .st.g{color:var(--good)}.st.b{color:var(--bad)}.st.n{color:var(--ink2)}
 .ram select{font:500 14px Manrope,sans-serif;min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:4px 6px}
+#sec-next h3{font-size:16px;margin:18px 0 6px}#sec-next>p{font-size:15px;max-width:75ch}
 .road{columns:2 280px;font-size:14px;padding-left:18px}
 footer{border-top:1px solid var(--line);margin-top:28px;padding-block:20px 40px;font-size:13px;color:var(--ink2)}
 footer ul{padding-left:18px;columns:2 300px}
@@ -361,17 +362,25 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
   </section>
 
   <section class="sec" id="sec-next">
-    <div class="sech"><h2>Próximos pasos</h2><p>Qué falta para la versión en línea</p></div>
+    <div class="sech"><h2>Próximos pasos</h2><p>Lo que este tablero todavía no cubre del curso del FMI, y sus límites actuales</p></div>
+    <p>Los datos se descargan solos todos los días a las 9:00 desde las fuentes oficiales; cada gráfico indica la fecha de su último dato.</p>
+    <h3>Análisis que faltan, por módulo del curso</h3>
     <ul class="road">
-      <li>Módulo 1 completo: contabilidad del crecimiento (PTF, capital y empleo) con EPH y stock de capital.</li>
-      <li>Módulo 2: comparar HP con función de producción y filtro de Kalman.</li>
-      <li>Módulo 4: curva de Phillips y traspaso del tipo de cambio a precios.</li>
-      <li>Módulo 5: regla de Taylor e índice de condiciones monetarias.</li>
-      <li>Módulo 6: indicadores de solidez financiera (BCRA, Informe de Entidades Financieras).</li>
-      <li>Módulo 7: resultado ajustado por el ciclo y multiplicadores fiscales.</li>
-      <li>Módulo 8: análisis de sostenibilidad con escenarios de estrés probabilísticos (fan chart).</li>
-      <li>Módulo 11: deuda externa total (INDEC), métrica ARA del FMI y reservas netas.</li>
-      <li>Actualización automática diaria: ejecutar <code>build_data.py</code> en un servidor y publicar.</li>
+      <li><b>Módulo 1:</b> contabilidad del crecimiento: cuánto del crecimiento viene de más capital, más trabajo o más productividad.</li>
+      <li><b>Módulo 2:</b> otras formas de estimar el producto potencial (función de producción, filtro de Kalman) para comparar con el filtro HP.</li>
+      <li><b>Módulo 4:</b> curva de Phillips y traspaso del dólar a los precios: cuánto de cada suba del dólar termina en inflación.</li>
+      <li><b>Módulo 5:</b> regla de Taylor: qué tasa de interés sugieren la inflación y la brecha de producto, frente a la tasa real.</li>
+      <li><b>Módulo 6:</b> solidez del sistema financiero: capital, morosidad y liquidez de los bancos (informes del BCRA).</li>
+      <li><b>Módulo 7:</b> resultado fiscal ajustado por el ciclo económico, para separar el esfuerzo fiscal del efecto de la actividad.</li>
+      <li><b>Módulo 8:</b> escenarios de estrés de la deuda con muchas combinaciones posibles (gráfico de abanico), además del simulador actual.</li>
+      <li><b>Módulo 11:</b> deuda externa total del país (no solo del Estado), métrica ARA del FMI y reservas netas completas.</li>
+    </ul>
+    <h3>Límites de los datos actuales</h3>
+    <ul class="road">
+      <li><b>Reservas netas:</b> la línea más baja es una aproximación; la API del BCRA no publica el swap con China ni otros pasivos de corto plazo.</li>
+      <li><b>Producto potencial:</b> el filtro HP corrige sus últimos meses cuando llegan datos nuevos; la brecha más reciente puede cambiar.</li>
+      <li><b>Deuda pública:</b> se publica por trimestre y con varios meses de demora.</li>
+      <li><b>Pobreza:</b> se publica por semestre; el último dato puede tener varios meses.</li>
     </ul>
   </section>
 </main>
