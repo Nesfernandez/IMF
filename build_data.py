@@ -728,6 +728,144 @@ for k in yrs:
     growth_rows.append({"y": k, "Y": round(ga_y[k][0] / 1000, 1), "I": round(ga_y[k][1] / 1000, 1), "L": round(L, 1), "interp": interp})
 print("contabilidad del crecimiento:", growth_rows[0]["y"], "a", growth_rows[-1]["y"], "; años interpolados:", [r["y"] for r in growth_rows if r["interp"]])
 
+# ---------------------------------------------------------------- Módulo 8: sorpresas conjuntas para el abanico de deuda (con tipo de cambio real)
+def ann_mean(data, n):
+    g = defaultdict(list)
+    for d, v in data:
+        if v is not None and d[:4].isdigit() and len(d) >= 7:
+            g[d[:4]].append(v)
+    return {y: sum(v) / len(v) for y, v in g.items() if len(v) == n}
+gA = ann_mean(S["pib_yoy"]["data"], 4)
+ipA = {d: v for d, v in S["int_pib"]["data"] if d.isdigit()}
+rA = {d: ipA[d] / v * 100 for d, v in S["deuda_pib"]["data"] if d.isdigit() and d in ipA and int(d) >= 2004}
+spA = {f["y"]: f["rp"] for f in fis_annual}
+tcrA = ann_mean(S["itcrm"]["data"], 12)
+eA = {y: (tcrA[y] / tcrA[str(int(y) - 1)] - 1) * 100 for y in tcrA if str(int(y) - 1) in tcrA}
+FAN_K = [("g", "crecimiento", gA), ("r", "tasa de interés", rA), ("p", "resultado primario", spA), ("e", "tipo de cambio real", eA)]
+nk = len(FAN_K); cov = np.zeros((nk, nk)); nobs = np.zeros((nk, nk), int)
+for i in range(nk):
+    for j in range(nk):
+        ys = sorted(set(FAN_K[i][2]) & set(FAN_K[j][2]))
+        a = np.array([FAN_K[i][2][y] for y in ys]); b = np.array([FAN_K[j][2][y] for y in ys])
+        cov[i, j] = float(np.mean((a - a.mean()) * (b - b.mean())) * len(ys) / (len(ys) - 1)); nobs[i, j] = len(ys)
+w, V = np.linalg.eigh(cov); cov_psd = V @ np.diag(np.clip(w, 1e-6, None)) @ V.T  # covarianza por pares, llevada a semidefinida positiva
+sdv = np.sqrt(np.diag(cov_psd)); corr = cov_psd / np.outer(sdv, sdv)
+fan_cov = {"keys": [k for k, _, _ in FAN_K], "sd": [round(float(x), 3) for x in sdv], "corr": [[round(float(x), 3) for x in row] for row in corr],
+           "chol": [[round(float(x), 5) for x in row] for row in np.linalg.cholesky(cov_psd)],
+           "range": {k: [min(d), max(d)] for k, _, d in FAN_K}, "nobs": nobs.tolist(),
+           "fx_share": next((v for d, v in reversed(S["deuda_me"]["data"])), None), "fx_share_at": S["deuda_me"]["last"]}
+print("abanico: desvíos", dict(zip(fan_cov["keys"], fan_cov["sd"])), "corr g-e", fan_cov["corr"][0][3], "corr g-p", fan_cov["corr"][0][2])
+
+# ---------------------------------------------------------------- Módulo 7: multiplicador del gasto estimado con un VAR mensual
+# Variables: Δlog gasto primario real (IMIG deflactado por IPC) y Δlog EMAE desestacionalizado. Identificación recursiva
+# (Blanchard-Perotti): el gasto no reacciona a la actividad dentro del mismo mes. Exógenas: constante, meses y pandemia (mar–ago 2020).
+IPCL, EML = dict(ipc), dict(emae)
+vm = [(m["d"], m["gp"] / IPCL[m["d"]]) for m in fis_m if m["d"] in IPCL and m["d"] in EML and m["gp"] > 0]
+dts = [d for d, _ in vm][1:]
+X2 = np.array([[100 * np.log(vm[i][1] / vm[i - 1][1]), 100 * np.log(EML[vm[i][0]] / EML[vm[i - 1][0]])] for i in range(1, len(vm))])
+def var_fit(Y, p, dts):
+    T = len(Y); rows, ys = [], []
+    for t in range(p, T):
+        m = int(dts[t][5:7]); ex = [1.0] + [float(m == k) for k in range(2, 13)] + [float(dts[t] == f"2020-{k:02d}-01") for k in range(3, 9)]
+        rows.append(ex + [v for l in range(1, p + 1) for v in Y[t - l]]); ys.append(Y[t])
+    Z, YY = np.array(rows), np.array(ys)
+    B = np.linalg.lstsq(Z, YY, rcond=None)[0]; U = YY - Z @ B
+    return B, U, Z, YY
+def aic(p):
+    B, U, Z, _ = var_fit(X2[6 - p:], p, dts[6 - p:])  # misma muestra efectiva para todos los rezagos
+    Sg = U.T @ U / len(U); return np.log(np.linalg.det(Sg)) + 2 * B.size / len(U)
+P_VAR = min(range(1, 7), key=aic)
+def irf(B, U, p, H=24):
+    nex = B.shape[0] - 2 * p; A = [B[nex + 2 * l: nex + 2 * l + 2].T for l in range(p)]
+    Pm = np.linalg.cholesky(U.T @ U / (len(U) - B.shape[0]))
+    R = [Pm[:, 0]]
+    for h in range(1, H + 1):
+        R.append(sum(A[l] @ R[h - 1 - l] for l in range(p) if h - 1 - l >= 0))
+    lv = np.cumsum(np.array(R), axis=0)  # respuesta en nivel (log, %)
+    return lv
+gp_share = np.mean([f["gp"] for f in fis_annual if "2017" <= f["y"]]) / 100
+def mult(lv):
+    cG, cY = np.cumsum(lv[:, 0]), np.cumsum(lv[:, 1])
+    return cY / cG / gp_share
+B0, U0, Z0, Y0 = var_fit(X2, P_VAR, dts)
+m0 = mult(irf(B0, U0, P_VAR))
+rng = np.random.default_rng(20261218); boots = []
+for _ in range(1000):  # bootstrap de residuos
+    Ub = U0[rng.integers(0, len(U0), len(U0))]
+    Yb = list(X2[:P_VAR]); nex = B0.shape[0] - 2 * P_VAR
+    for t in range(P_VAR, len(X2)):
+        z = Z0[t - P_VAR].copy(); z[nex:] = [v for l in range(1, P_VAR + 1) for v in Yb[t - l]]
+        Yb.append(z @ B0 + Ub[t - P_VAR])
+    Bb, Ubb, _, _ = var_fit(np.array(Yb), P_VAR, dts); boots.append(mult(irf(Bb, Ubb, P_VAR)))
+boots = np.array(boots)
+var_mult = {"h": list(range(25)), "m": [round(float(x), 3) for x in m0], "lo": [round(float(x), 3) for x in np.percentile(boots, 16, axis=0)],
+            "hi": [round(float(x), 3) for x in np.percentile(boots, 84, axis=0)], "lo90": [round(float(x), 3) for x in np.percentile(boots, 5, axis=0)],
+            "hi90": [round(float(x), 3) for x in np.percentile(boots, 95, axis=0)], "p": P_VAR, "n": len(U0), "from": dts[P_VAR], "to": dts[-1], "gp_share": round(float(gp_share) * 100, 1)}
+print("VAR: rezagos", P_VAR, "obs", len(U0), "multiplicador 12m", var_mult["m"][12], "banda 68%", var_mult["lo"][12], var_mult["hi"][12])
+
+# ---------------------------------------------------------------- Módulo 2: producto potencial con filtro de Kalman (componentes no observados)
+# log PIB trimestral (EMAE desest., promedio del trimestre) = tendencia + ciclo; tendencia con pendiente que cambia lento; ciclo AR(2).
+# Parámetros por máxima verosimilitud (Nelder-Mead). 2020-T2 y 2020-T3 se tratan como datos faltantes (pandemia).
+qv = defaultdict(list)
+for d, v in emae:
+    qv[(d[:4], (int(d[5:7]) - 1) // 3)].append(v)
+qk = sorted(k for k, v in qv.items() if len(v) == 3)
+yq = np.array([100 * np.log(sum(qv[k]) / 3) for k in qk]); qd_ = [f"{k[0]}-{k[1] * 3 + 1:02d}-01" for k in qk]
+miss = np.array([d in ("2020-04-01", "2020-07-01") for d in qd_])
+def ucm(theta, smooth=False):
+    se, sz, sc = np.exp(theta[:3]); r1, r2 = np.tanh(theta[3]), np.tanh(theta[4])
+    a1, a2 = r1 * (1 - r2), r2  # AR(2) estacionario por construcción
+    Tm = np.array([[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, a1, a2], [0, 0, 1, 0]]); Q = np.diag([se ** 2, sz ** 2, sc ** 2, 0]); Zm = np.array([1, 0, 1, 0])
+    a = np.array([yq[0], 0, 0, 0]); P = np.diag([1e6, 1e6, sc ** 2 / max(1e-6, 1 - a1 ** 2 - a2 ** 2), sc ** 2 / max(1e-6, 1 - a1 ** 2 - a2 ** 2)])
+    ll, AP, PP, AF, PF = 0.0, [], [], [], []
+    for t in range(len(yq)):
+        AP.append(a); PP.append(P)
+        if not miss[t]:
+            v = yq[t] - Zm @ a; F = Zm @ P @ Zm + 1e-8; K = P @ Zm / F
+            a = a + K * v; P = P - np.outer(K, Zm @ P)
+            if t >= 2: ll += -0.5 * (np.log(2 * np.pi * F) + v * v / F)
+        AF.append(a); PF.append(P)
+        a = Tm @ a; P = Tm @ P @ Tm.T + Q
+    if not smooth:
+        return -ll
+    aS = [AF[-1]]; PS = PF[-1]
+    for t in range(len(yq) - 2, -1, -1):  # suavizado de Rauch-Tung-Striebel
+        J = PF[t] @ Tm.T @ np.linalg.pinv(PP[t + 1]); aS.insert(0, AF[t] + J @ (aS[0] - AP[t + 1])); PS = PF[t] + J @ (PS - PP[t + 1]) @ J.T
+    return np.array(aS), (a1, a2, se, sz, sc)
+def nelder_mead(f, x0, it=3000, tol=1e-9):
+    n = len(x0); S_ = [np.array(x0, float)] + [np.array(x0, float) + np.eye(n)[i] * 0.5 for i in range(n)]; F_ = [f(x) for x in S_]
+    for _ in range(it):
+        o = np.argsort(F_); S_ = [S_[i] for i in o]; F_ = [F_[i] for i in o]
+        if abs(F_[-1] - F_[0]) < tol: break
+        c = np.mean(S_[:-1], axis=0); xr = c + (c - S_[-1]); fr = f(xr)
+        if fr < F_[0]:
+            xe = c + 2 * (c - S_[-1]); fe = f(xe); S_[-1], F_[-1] = (xe, fe) if fe < fr else (xr, fr)
+        elif fr < F_[-2]: S_[-1], F_[-1] = xr, fr
+        else:
+            xc = c + 0.5 * (S_[-1] - c); fc = f(xc)
+            if fc < F_[-1]: S_[-1], F_[-1] = xc, fc
+            else: S_ = [S_[0]] + [S_[0] + 0.5 * (x - S_[0]) for x in S_[1:]]; F_ = [F_[0]] + [f(x) for x in S_[1:]]
+    return S_[int(np.argmin(F_))]
+# La verosimilitud es casi plana respecto de cuánto cambia la pendiente de la tendencia: se fija ese desvío en tres valores
+# (rígida, media, flexible) y el resto de los parámetros se estima por máxima verosimilitud en cada caso.
+KAL_SET = [("rigida", "Tendencia rígida", 0.05), ("media", "Tendencia media", 0.1), ("flexible", "Tendencia flexible", 0.2)]
+kalman = {"sets": {}, "order": [k for k, _, _ in KAL_SET], "labels": {k: l for k, l, _ in KAL_SET}, "default": "media", "missing": ["2020-04-01", "2020-07-01"]}
+for key, lab, sz_ in KAL_SET:
+    lz = np.log(sz_); f = lambda th: ucm(np.array([th[0], lz, th[1], th[2], th[3]]))
+    cand = [(f(t), t) for t in (nelder_mead(f, s0) for s0 in ([0, 0, 1.5, -0.5], [-1, 0.5, 1.0, 0.0], [0.5, -0.5, 2.0, -1.0], [-3, 0, 1.0, -0.3]))]
+    v, th = min(cand, key=lambda c: c[0]); th = np.array([th[0], lz, th[1], th[2], th[3]])
+    aS, (ka1, ka2, kse, ksz, ksc) = ucm(th, smooth=True)
+    ann = defaultdict(list)
+    for d, a_ in zip(qd_, aS): ann[d[:4]].append(a_[0])
+    ann = {y: float(np.mean(v_)) for y, v_ in ann.items() if len(v_) == 4}
+    kalman["sets"][key] = {"loglik": round(-float(v), 2), "sd_pendiente": sz_, "ar1": round(float(ka1), 3), "ar2": round(float(ka2), 3), "sd_ciclo": round(float(ksc), 3),
+        "gap": [[d, round(float(y - a_[0]) if not m else float(a_[2]), 2)] for d, a_, y, m in zip(qd_, aS, yq, miss)],
+        "growth": {y: round(float(np.exp((ann[y] - ann[str(int(y) - 1)]) / 100) - 1) * 100, 2) for y in ann if str(int(y) - 1) in ann}}
+kd = kalman["sets"]["media"]
+add("gap_kalman", "Brecha de producto – filtro de Kalman (componentes no observados, tendencia media)", "%", "Q", "Cálculo propio sobre EMAE (INDEC)", URL_CN,
+    [tuple(x) for x in kd["gap"]], "actividad", nd=2, calc="log PIB = tendencia (pendiente variable) + ciclo AR(2); máxima verosimilitud y suavizado de Kalman; 2020-T2/T3 como faltantes")
+print("Kalman:", {k: (v_["loglik"], v_["gap"][-1], v_["growth"].get("2025")) for k, v_ in kalman["sets"].items()})
+
 # ---------------------------------------------------------------- Módulo 6: solidez del sistema financiero (BCRA)
 FSI = [("irreg", "332.2_SISTEMA_FIADA__53", "Irregularidad de la cartera de préstamos al sector privado", "% de las financiaciones"),
        ("capital", "332.2_SISTEMA_FIAL___49", "Integración de capital (capital regulatorio / activos ponderados por riesgo)", "%"),
@@ -768,6 +906,9 @@ out = {
     "phil": phil,
     "phil_fit": phil_fit,
     "growth": growth_rows,
+    "fan_cov": fan_cov,
+    "var_mult": var_mult,
+    "kalman": kalman,
 }
 vacias = [k for k, v in S.items() if not v["data"]]
 if vacias:

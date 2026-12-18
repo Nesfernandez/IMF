@@ -168,7 +168,7 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
 <header>
   <div class="wrap">
     <div class="top">
-      <p class="kick">Diagnóstico macroeconómico · Metodología FMI (Macroeconomic Diagnostics, MDSx) · Primera propuesta</p>
+      <p class="kick">Diagnóstico macroeconómico · Metodología FMI (Macroeconomic Diagnostics, MDSx)</p>
       <div class="theme" role="group" aria-label="Apariencia">
         <button type="button" data-t="light" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Claro</button>
         <button type="button" data-t="dark" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Oscuro</button>
@@ -224,9 +224,9 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
         <div class="legend" id="lg-ga"></div><div class="chart" id="ch-ga"></div><p class="read" id="rd-ga"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>Se supone que la economía produce con <b>capital</b> (máquinas, edificios, rutas) y <b>trabajo</b> (personas ocupadas). Lo que crece el PIB y no se explica por más capital ni por más trabajo es la <b>productividad total de los factores</b> (PTF): mejor tecnología, organización o uso de la capacidad. Como el INDEC no publica el stock de capital, se arma sumando la inversión de cada año y restando el desgaste (δ). El peso del capital (α) es un supuesto: podés moverlo para ver cuánto cambia la conclusión.</p></details>
         <p class="note" id="nt-ga"></p><div class="foot" id="ft-ga"></div></div>
-      <div class="card" id="c-pf"><p class="mod">Módulo 2 · Producto potencial</p><h3>¿Cuánto puede crecer la economía sin recalentarse? Dos métodos</h3><p class="sub">Crecimiento anual del PIB y del producto potencial estimado de dos maneras, %. Usa los supuestos de la tarjeta anterior.</p><div class="legend" id="lg-pf"></div><div class="chart" id="ch-pf"></div><p class="read" id="rd-pf"></p>
-        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Filtro estadístico (HP)</b>: suaviza la serie del PIB y llama "potencial" a su tendencia. <b>Función de producción</b>: arma el potencial con el capital existente, la tendencia del empleo y la tendencia de la productividad. Si los dos métodos coinciden, la estimación es más confiable. Si el PIB crece más que el potencial varios años seguidos, la economía se recalienta y suele aparecer inflación.</p></details>
-        <div class="foot" id="ft-pf"></div></div>
+      <div class="card" id="c-pf"><p class="mod">Módulo 2 · Producto potencial</p><h3>¿Cuánto puede crecer la economía sin recalentarse? Tres métodos</h3><p class="sub">Crecimiento anual del PIB y del producto potencial estimado de tres maneras, %. Usa los supuestos de la tarjeta anterior.</p><div class="seg" role="group" aria-label="Flexibilidad de la tendencia en el filtro de Kalman" id="sw-kal"></div><div class="legend" id="lg-pf"></div><div class="chart" id="ch-pf"></div><p class="read" id="rd-pf"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Filtro estadístico (HP)</b>: suaviza la serie del PIB y llama "potencial" a su tendencia. <b>Función de producción</b>: arma el potencial con el capital existente, la tendencia del empleo y la tendencia de la productividad. <b>Filtro de Kalman</b>: separa el PIB en una tendencia y un ciclo con un modelo estadístico estimado con los datos; los botones eligen cuánto puede cambiar la tendencia. Si los métodos coinciden, la estimación es más confiable. Si el PIB crece más que el potencial varios años seguidos, la economía se recalienta y suele aparecer inflación.</p></details>
+        <p class="note" id="nt-pf"></p><div class="foot" id="ft-pf"></div></div>
     </div>
   </section>
 
@@ -298,8 +298,9 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
         <div class="seg" role="group" aria-label="Tamaño del multiplicador" id="sw-mult"></div>
         <div class="sim"><div><label for="mulV">Multiplicador del primer año <output id="oMulV"></output></label><input id="mulV" type="range" min="0" max="1" step="0.05"></div></div>
         <div class="legend" id="lg-mult"></div><div class="chart" id="ch-mult"></div><p class="read" id="rd-mult"></p>
+        <h4 class="fanh">¿Y cuánto vale el multiplicador en Argentina? Estimación propia</h4><p class="sub">Efecto acumulado sobre la actividad de un aumento del gasto primario, por cada peso gastado, según los meses transcurridos. Bandas: rango probable de la estimación.</p><div class="legend" id="lg-var"></div><div class="chart" id="ch-var"></div><p class="read" id="rd-var"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>El <b>multiplicador</b> dice cuánto cambia el PIB por cada peso de ajuste o de estímulo fiscal. Con un multiplicador de 0,5, un ajuste de 1% del PIB resta medio punto al crecimiento de ese año. El FMI agrupa a los países en tres rangos según sus características: <b>bajo (0,1–0,3)</b>, <b>medio (0,4–0,6)</b> y <b>alto (0,7–1,0)</b>. Suele ser bajo en economías abiertas, con deuda alta o con tipo de cambio flexible, y más alto en recesiones. Un estudio del Banco Mundial (Anós-Casero y otros, 2010) estimó para Argentina un multiplicador cercano a cero.</p></details>
-        <p class="note">No es una estimación propia del multiplicador: aplica rangos de referencia del FMI (Batini, Eyraud y Weber, 2014, «A Simple Method to Compute Fiscal Multipliers», documento de trabajo 14/93, cuadro 6) al impulso fiscal calculado con datos oficiales. Impulso positivo = política expansiva.</p><div class="foot" id="ft-mult"></div></div>
+        <p class="note" id="nt-var"></p><p class="note">El gráfico de barras aplica al impulso fiscal el multiplicador elegido: la estimación propia de abajo (a 12 meses) o los rangos de referencia del FMI (Batini, Eyraud y Weber, 2014, «A Simple Method to Compute Fiscal Multipliers», documento de trabajo 14/93, cuadro 6). Impulso positivo = política expansiva.</p><div class="foot" id="ft-mult"></div></div>
       <div class="card" id="c-ytd"><p class="mod">Módulo 7 · Política fiscal</p><h3 id="h-ytd">¿Cómo viene este año frente al anterior?</h3><p class="sub" id="sb-ytd"></p><div class="seg" role="group" aria-label="Ver ingresos o gastos" id="sw-ytd"></div><div id="ch-ytd"></div><p class="read" id="rd-ytd"></p>
         <details class="how"><summary>¿Cómo se lee?</summary><p>Compara los mismos meses de los dos años en pesos de igual poder de compra (ajustados por inflación). La barra muestra el monto del año actual; el número de la derecha, cuánto creció o cayó en términos reales.</p></details>
         <div class="foot" id="ft-ytd"></div></div>
@@ -330,7 +331,7 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
           <div><label for="simP">Superávit primario, sp (% PIB) <output id="oP"></output></label><input id="simP" type="range" min="-5" max="5" step="0.1"><div class="src" id="sP"></div></div>
         </div>
         <div class="chart" id="ch-sim"></div><div class="callout" id="simOut"></div>
-        <h4 class="fanh">¿Y si los supuestos fallan? Rango de resultados posibles</h4><p class="sub">2.000 simulaciones alrededor de los supuestos elegidos, con sorpresas en r, g y sp del tamaño de las observadas en la historia argentina. La banda oscura cubre la mitad central de los resultados; la clara, el 80%.</p><div class="legend" id="lg-fan"></div><div class="chart" id="ch-fan"></div><p class="read" id="rd-fan"></p><p class="note" id="nt-fan"></p><div class="foot" id="ft-sim"></div></div>
+        <h4 class="fanh">¿Y si los supuestos fallan? Rango de resultados posibles</h4><p class="sub">2.000 simulaciones alrededor de los supuestos elegidos, con sorpresas en crecimiento, tasa, resultado primario y tipo de cambio real del tamaño y la relación observados en la historia argentina. La banda oscura cubre la mitad central de los resultados; la clara, el 80%.</p><div class="seg" role="group" aria-label="Incluir saltos del tipo de cambio" id="sw-fan"></div><div class="legend" id="lg-fan"></div><div class="chart" id="ch-fan"></div><p class="read" id="rd-fan"></p><p class="note" id="nt-fan"></p><div class="foot" id="ft-sim"></div></div>
     </div>
   </section>
 
@@ -412,10 +413,7 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
     <h3>Análisis que faltan, por módulo del curso</h3>
     <ul class="road">
       <li><b>Módulo 1:</b> ajustar el trabajo por horas trabajadas y nivel educativo (capital humano) en la contabilidad del crecimiento.</li>
-      <li><b>Módulo 2:</b> filtro de Kalman y modelos multivariados del producto potencial, para comparar con los dos métodos actuales.</li>
       <li><b>Módulo 6:</b> rentabilidad de los bancos y pruebas de estrés: la serie oficial de rentabilidad en datos.gob.ar se corta en 2019.</li>
-      <li><b>Módulo 7:</b> estimar un multiplicador propio para Argentina (modelo de vectores autorregresivos), en lugar de usar los rangos de referencia del FMI.</li>
-      <li><b>Módulo 8:</b> agregar al abanico de la deuda los saltos del tipo de cambio y la relación entre las sorpresas.</li>
       <li><b>Módulo 11:</b> reservas netas completas (descontando swap con China y otros pasivos) y la métrica ARA con deuda de corto plazo por plazo residual.</li>
     </ul>
     <h3>Límites de los datos y de los cálculos</h3>
@@ -425,7 +423,9 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
       <li><b>Deuda pública y externa:</b> se publican por trimestre y con varios meses de demora.</li>
       <li><b>Curva de Phillips:</b> compara inflación con expectativas del REM; los años de inflación muy alta (2023–2024) pesan mucho en la recta.</li>
       <li><b>Contabilidad del crecimiento:</b> el INDEC no publica el stock de capital; se arma con la inversión y supuestos (α, δ y valor inicial) que cambian el reparto entre capital y productividad.</li>
-      <li><b>Multiplicadores fiscales:</b> el efecto sobre la actividad es ilustrativo; aplica rangos generales del FMI, no un multiplicador medido para Argentina.</li>
+      <li><b>Multiplicadores fiscales:</b> la estimación propia usa solo 10 años de datos mensuales y su rango incluye el cero; los rangos del FMI son de referencia general.</li>
+      <li><b>Filtro de Kalman:</b> los datos no alcanzan para saber cuánto cambia la tendencia; por eso se muestran tres opciones que ajustan casi igual.</li>
+      <li><b>Abanico de la deuda:</b> las sorpresas siguen la historia desde 2005 (el resultado primario, desde 2016) y no incluyen reestructuraciones ni cambios en la composición de la deuda.</li>
       <li><b>Métrica ARA:</b> usa reservas brutas y aproximaciones del dinero en dólares, por lo que sobreestima la cobertura.</li>
       <li><b>Pobreza:</b> se publica por semestre; el último dato puede tener varios meses.</li>
       <li><b>Traspaso del dólar a precios:</b> estimación estadística simple; no separa el efecto del dólar de otros shocks del mismo mes.</li>

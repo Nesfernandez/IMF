@@ -491,13 +491,18 @@ const gaChart = cchart({id: "ch-ga", h: 240, nd: 1, stack: true, signed: true, u
   tipExtra: c => [["var(--ink)", "Crecimiento del PIB", sgn(c.r.gy, 1) + "%"]].concat(c.r.interp ? [["var(--ink2)", "Empleo interpolado (faltan trimestres de la EPH)", ""]] : []),
   srcText: "Cálculo propio: PIB e inversión a precios de 2004 y ocupados EPH (INDEC)",
   onClick: c => { st.drill.fis = c.c; setRange(new Date(Date.UTC(+c.c, 0, 1)), new Date(Date.UTC(+c.c, 11, 31)), null); }});
-const pfKeys = [{k: "gy", label: "PIB observado", color: C(0)}, {k: "pf", label: "Potencial: función de producción", color: C(1)}, {k: "hp", label: "Potencial: filtro estadístico (HP)", color: C(2), dash: "6 4"}];
+const KAL = M.kalman, KS = {k: KAL.default};
+const pfKeys = [{k: "gy", label: "PIB observado", color: C(0)}, {k: "pf", label: "Potencial: función de producción", color: C(1)}, {k: "hp", label: "Potencial: filtro estadístico (HP)", color: C(2), dash: "6 4"}, {k: "kal", label: "Potencial: filtro de Kalman", color: C(6)}];
 legend("pf", pfKeys.map(k => ({label: k.label, color: k.color, dash: k.dash ? 1 : 0})));
 const pfChart = cchart({id: "ch-pf", h: 230, nd: 1, kind: "line", signed: true, unitShort: "%", keys: () => pfKeys, aria: "Crecimiento del PIB y del producto potencial por dos métodos",
-  cats: () => gaCalc().map(r => ({c: r.y, date: new Date(Date.UTC(+r.y, 11, 31)), v: {gy: r.gy, pf: r.pf, hp: r.hp}, r})),
-  tipExtra: c => [["var(--ink2)", "Brecha de producto (función de producción)", sgn(c.r.gapPF, 1) + "%"]], srcText: "Cálculo propio sobre datos de INDEC"});
-const gaRows = () => gaCalc().slice().reverse().map(r => [r.y + (r.interp ? "*" : ""), sgn(r.gy, 1), sgn(r.k, 2), sgn(r.l, 2), sgn(r.ptf, 2), sgn(r.pf, 1), sgn(r.hp, 1), sgn(r.gapPF, 1), num(r.ky, 2)]);
-const gaHead = ["Año", "PIB (%)", "Capital (pp)", "Trabajo (pp)", "PTF (pp)", "Potencial FP (%)", "Potencial HP (%)", "Brecha FP (%)", "Capital / PIB"];
+  cats: () => gaCalc().map(r => ({c: r.y, date: new Date(Date.UTC(+r.y, 11, 31)), v: {gy: r.gy, pf: r.pf, hp: r.hp, kal: KAL.sets[KS.k].growth[r.y]}, r})),
+  tipExtra: c => [["var(--ink2)", "Brecha de producto (función de producción)", sgn(c.r.gapPF, 1) + "%"], ["var(--ink2)", "Brecha de producto (Kalman, promedio del año)", sgn(kalGapY(c.c), 1) + "%"]], srcText: "Cálculo propio sobre datos de INDEC"});
+function kalGapY(y) { const g = KAL.sets[KS.k].gap.filter(([d]) => d.startsWith(y)).map(x => x[1]); return g.length ? d3.mean(g) : null; }
+seg("sw-kal", KAL.order.map(k => [k, KAL.labels[k] + (k === KAL.default ? " (por defecto)" : "")]), () => KS.k, k => { KS.k = k; pfChart.draw(); drawGaNarr(); kalNote(); });
+function kalNote() { const z = KAL.sets[KS.k]; document.getElementById("nt-pf").textContent = `Filtro de Kalman: log del PIB trimestral (EMAE desestacionalizado, INDEC) = tendencia + ciclo. La pendiente de la tendencia puede cambiar (desvío trimestral ${num(z.sd_pendiente, 2)} puntos) y el ciclo sigue un proceso AR(2) (coeficientes ${num(z.ar1, 2)} y ${num(z.ar2, 2)}), estimado por máxima verosimilitud. Los datos no permiten distinguir cuánto cambia la tendencia: las tres opciones ajustan casi igual (log-verosimilitud ${KAL.order.map(k => num(KAL.sets[k].loglik, 1)).join(" / ")}). El 2.º y 3.er trimestre de 2020 se tratan como faltantes por la pandemia.`; }
+kalNote();
+const gaRows = () => gaCalc().slice().reverse().map(r => [r.y + (r.interp ? "*" : ""), sgn(r.gy, 1), sgn(r.k, 2), sgn(r.l, 2), sgn(r.ptf, 2), sgn(r.pf, 1), sgn(r.hp, 1), sgn(KAL.sets[KS.k].growth[r.y], 1), sgn(r.gapPF, 1), sgn(kalGapY(r.y), 1), num(r.ky, 2)]);
+const gaHead = ["Año", "PIB (%)", "Capital (pp)", "Trabajo (pp)", "PTF (pp)", "Potencial FP (%)", "Potencial HP (%)", "Potencial Kalman (%)", "Brecha FP (%)", "Brecha Kalman (%)", "Capital / PIB"];
 const GA_SRC = ["INDEC – Oferta y demanda globales (precios de 2004) y EPH (ocupados, total aglomerados)", "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-9-47", "cálculo propio; * empleo interpolado · Último dato: " + GR.at(-1).y];
 foot("ga", [], () => ({head: gaHead, rows: gaRows()}), GA_SRC);
 foot("pf", [], () => ({head: gaHead, rows: gaRows()}), GA_SRC);
@@ -514,8 +519,9 @@ function drawGaNarr() {
   rd("ga", `${a === b ? "En " + a : "Entre " + a + " y " + b + ", en promedio por año"}, el PIB ${m("gy") >= 0 ? "creció" : "cayó"} **${num(Math.abs(m("gy")), 1)}%**: el capital aportó **${sgn(m("k"), 1)} pp**, el trabajo **${sgn(m("l"), 1)} pp** y la productividad **${sgn(m("ptf"), 1)} pp**. ` +
     (m("ptf") < -0.2 ? "La productividad **restó**: se sumaron trabajadores y máquinas, pero se produjo menos por cada uno." : m("ptf") > 0.2 ? "La productividad **sumó**: se produjo más con los mismos recursos." : "La productividad casi no cambió."));
   const l = r.at(-1);
-  rd("pf", `En ${l.y}, el potencial creció **${sgn(l.pf, 1)}%** con la función de producción y **${sgn(l.hp, 1)}%** con el filtro HP; el PIB creció ${sgn(l.gy, 1)}%. Según la función de producción, la economía estaba **${num(Math.abs(l.gapPF), 1)}% ${l.gapPF >= 0 ? "por encima" : "por debajo"}** de su potencial.` +
-    (r.length > 1 ? ` Promedio ${a}–${b}: potencial ${sgn(m("pf"), 1)}% (función de producción) y ${sgn(m("hp"), 1)}% (HP).` : ""));
+  const lk = KAL.sets[KS.k].growth[l.y];
+  rd("pf", `En ${l.y}, el potencial creció **${sgn(l.pf, 1)}%** con la función de producción, **${sgn(l.hp, 1)}%** con el filtro HP y **${sgn(lk, 1)}%** con el filtro de Kalman; el PIB creció ${sgn(l.gy, 1)}%. Según la función de producción, la economía estaba **${num(Math.abs(l.gapPF), 1)}% ${l.gapPF >= 0 ? "por encima" : "por debajo"}** de su potencial.` +
+    (r.length > 1 ? ` Promedio ${a}–${b}: potencial ${sgn(m("pf"), 1)}% (función de producción), ${sgn(m("hp"), 1)}% (HP) y ${sgn(d3.mean(r, x => KAL.sets[KS.k].growth[x.y]), 1)}% (Kalman).` : ""));
 }
 
 // ============================================================ SECTOR PÚBLICO
@@ -562,8 +568,9 @@ cchart({id: "ch-capb", h: 220, nd: 2, signed: true, unitShort: "% PIB", keys: ()
 foot("capb", [], () => ({head: ["Año", "Resultado primario", "Brecha de producto (%)", "Ajustado por el ciclo", "Impulso ajustado (pp)"], rows: FIS.filter(f => f.capb != null).slice().reverse().map(f => [f.y, sgn(f.rp, 2), sgn(f.gap, 1), sgn(f.capb, 2), f.imp_aj != null ? sgn(f.imp_aj, 2) : "–"])}), "Cálculo propio: Sec. de Hacienda (IMIG), PIB nominal INDEC y brecha de producto HP sobre EMAE (INDEC)");
 
 // ---- Módulo 7: multiplicadores fiscales (rangos de referencia del FMI aplicados al impulso ajustado)
-const MULB = [["bajo", "Bajo (0,1–0,3)", 0.2], ["medio", "Medio (0,4–0,6)", 0.5], ["alto", "Alto (0,7–1,0)", 0.85]];
-const MUL = {v: 0.5};
+const VM = M.var_mult, VM12 = Math.max(0, Math.min(1, Math.round(VM.m[12] * 20) / 20));
+const MULB = [["arg", "Estimado para Argentina (" + num(VM12, 2) + ")", VM12], ["bajo", "Bajo (0,1–0,3)", 0.2], ["medio", "Medio (0,4–0,6)", 0.5], ["alto", "Alto (0,7–1,0)", 0.85]];
+const MUL = {v: VM12};
 const multKeys = [{k: "imp", label: "Impulso fiscal (% del PIB)", color: C(1)}, {k: "ef", label: "Efecto en el crecimiento (pp)", color: C(0)}];
 legend("mult", multKeys.map(k => ({label: k.label, color: k.color, box: 1})));
 const multRows = () => FIS.filter(f => f.imp_aj != null).map(f => ({c: f.y, date: new Date(Date.UTC(+f.y, 11, 31)), v: {imp: f.imp_aj, ef: f.imp_aj * MUL.v}, f}));
@@ -583,6 +590,39 @@ function drawMultNarr() {
   rd("mult", `En ${f.y} el impulso fiscal fue **${sgn(f.imp_aj, 2)}% del PIB** (${f.imp_aj > 0 ? "expansivo" : "contractivo"}). Con un multiplicador de ${num(MUL.v, 2)}, la política fiscal ${dir} unos **${num(a * MUL.v, 2)} puntos** al crecimiento de ese año. Con todo el rango del FMI (0,1 a 1,0), el efecto va de ${num(a * 0.1, 2)} a ${num(a, 2)} puntos.`);
 }
 { const i = document.getElementById("mulV"); i.value = MUL.v; document.getElementById("oMulV").textContent = num(MUL.v, 2); drawMultSeg(); } // el gráfico y el texto se dibujan en renderAll
+
+// ---- Módulo 7: multiplicador estimado con un VAR mensual (gasto primario real y EMAE)
+legend("var", [{label: "Estimación central", color: C(0)}, {label: "Rango probable (68%)", color: C(0), box: 1}, {label: "Rango amplio (90%)", color: "color-mix(in srgb, var(--s1) 30%, transparent)", box: 1}]);
+const varRef = {};
+{
+  const host = document.getElementById("ch-var");
+  const svg = d3.select(host).append("svg").attr("role", "img").attr("aria-label", "Multiplicador acumulado del gasto según meses transcurridos, con bandas de confianza");
+  const R = VM.h.map(h => ({h, m: VM.m[h], lo: VM.lo[h], hi: VM.hi[h], lo90: VM.lo90[h], hi90: VM.hi90[h]}));
+  varRef.draw = () => {
+    if (host.closest("section[hidden]")) return;
+    const W = host.clientWidth || 600, H = 210, m = {t: 10, r: 12, b: 30, l: 46};
+    svg.attr("viewBox", `0 0 ${W} ${H}`).attr("height", H).selectAll("*").remove();
+    const x = d3.scaleLinear([0, 24], [m.l, W - m.r]);
+    const y = d3.scaleLinear(d3.extent([0, 1, ...R.flatMap(r => [r.lo90, r.hi90])]), [H - m.b, m.t]).nice(5);
+    svg.append("g").attr("class", "gridl").selectAll("line").data(y.ticks(5)).join("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y).attr("y2", y);
+    svg.append("g").attr("class", "ax").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(0).tickPadding(6).tickFormat(v => num(v, 1))).call(g => g.select(".domain").remove());
+    svg.append("g").attr("class", "ax").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues([0, 6, 12, 18, 24]).tickSizeOuter(0).tickFormat(v => v + " m"));
+    svg.append("line").attr("class", "zero").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(0)).attr("y2", y(0));
+    const ar = (a, b) => d3.area().x(r => x(r.h)).y0(r => y(r[a])).y1(r => y(r[b]));
+    svg.append("path").datum(R).attr("fill", "var(--s1)").attr("opacity", 0.18).attr("d", ar("lo90", "hi90"));
+    svg.append("path").datum(R).attr("fill", "var(--s1)").attr("opacity", 0.4).attr("d", ar("lo", "hi"));
+    svg.append("path").datum(R).attr("fill", "none").attr("stroke", "var(--s1)").attr("stroke-width", 2).attr("d", d3.line().x(r => x(r.h)).y(r => y(r.m)));
+    svg.append("g").selectAll("rect").data(R).join("rect").attr("x", r => x(r.h) - (x(1) - x(0)) / 2).attr("width", x(1) - x(0)).attr("y", m.t).attr("height", H - m.b - m.t).attr("fill", "transparent")
+      .on("pointermove", (ev, r) => showTip(ev, r.h === 0 ? "Mismo mes" : r.h + (r.h === 1 ? " mes después" : " meses después"), [[C(0), "Multiplicador acumulado", num(r.m, 2)], [C(0), "Rango probable (68%)", num(r.lo, 2) + " a " + num(r.hi, 2)], [C(0), "Rango amplio (90%)", num(r.lo90, 2) + " a " + num(r.hi90, 2)]], "VAR mensual: gasto primario real (Hacienda/IPC) y EMAE (INDEC)"))
+      .on("pointerleave", hideTip);
+  };
+  charts.push(varRef);
+}
+document.getElementById("nt-var").textContent = `Estimación propia: modelo de vectores autorregresivos (VAR) con ${VM.p} rezagos y ${VM.n} meses (${fd(P(VM.from), "M")} a ${fd(P(VM.to), "M")}), con el gasto primario real (Sec. de Hacienda, deflactado por IPC) y el EMAE desestacionalizado (INDEC). Supone que el gasto no reacciona a la actividad dentro del mismo mes (método de Blanchard y Perotti). Controla por estacionalidad y por los meses de pandemia (marzo a agosto de 2020). Para pasar a pesos se usa un gasto primario promedio de ${num(VM.gp_share, 1)}% del PIB. Bandas por remuestreo (1.000 repeticiones).`;
+function drawVarNarr() {
+  const a = VM.m[12], lo = VM.lo[12], hi = VM.hi[12], l24 = VM.m[24];
+  rd("var", `Un año después, cada peso adicional de gasto primario se asocia con **${num(a, 2)} pesos** más de actividad (rango probable: ${num(lo, 2)} a ${num(hi, 2)}). ` + (lo < 0 ? "El rango incluye el cero: con estos datos **no se puede descartar que el efecto sea nulo**, en línea con el estudio del Banco Mundial para Argentina." : "El efecto es positivo con bastante certeza.") + ` A dos años, ${num(l24, 2)}.`);
+}
 
 const lastIPC = ser("ipc_a").p.at(-1)[0];
 document.getElementById("sb-roll").textContent = `Suma móvil de 12 meses, billones de pesos de ${fd(lastIPC, "M")} (deflactado por IPC). Barras: resultado primario.`;
@@ -641,8 +681,11 @@ foot("sim", ["deuda_pib", "int_pib", "pot_g"], () => ({head: ["Año", "Deuda % P
   const gAnn = d3.rollups(S.pib_yoy.data, v => v.length === 4 ? d3.mean(v, q => q[1]) : null, q => q[0].slice(0, 4)).map(x => x[1]).filter(v => v != null);
   const ipA = new Map(S.int_pib.data.filter(([l]) => /^\d{4}$/.test(l) && +l >= 2004));
   const rAnn = S.deuda_pib.data.filter(([l]) => ipA.has(l)).map(([l, v]) => ipA.get(l) / v * 100);
-  const SG = {g: sd(gAnn), r: sd(rAnn), p: sd(FIS.map(f => f.rp))};
-  document.getElementById("nt-fan").textContent = `Tamaño de las sorpresas (desvío estándar histórico): crecimiento ${num(SG.g, 1)} pp (PIB anual ${S.pib_yoy.data[0][0].slice(0, 4)}–${gAnn.length + +S.pib_yoy.data[0][0].slice(0, 4) - 1}, INDEC), tasa ${num(SG.r, 1)} pp (intereses/deuda desde 2004, Sec. de Finanzas) y resultado primario ${num(SG.p, 1)} pp (${FIS[0].y}–${FIS.at(-1).y}, Sec. de Hacienda). Las sorpresas de cada año son independientes entre sí. No incluye saltos del tipo de cambio, que en la práctica son el mayor riesgo para la deuda en moneda extranjera.`;
+  const FC = M.fan_cov, FXS = (FC.fx_share || 0) / 100, CH = FC.chol, RG = FC.range;
+  const FAN = {fx: true};
+  const fanNote = () => { document.getElementById("nt-fan").textContent = `Sorpresas sacadas juntas, con el tamaño y la relación entre ellas observados en el pasado (desvío estándar): crecimiento ${num(FC.sd[0], 1)} pp (${RG.g[0]}–${RG.g[1]}), tasa ${num(FC.sd[1], 1)} pp (${RG.r[0]}–${RG.r[1]}), resultado primario ${num(FC.sd[2], 1)} pp (${RG.p[0]}–${RG.p[1]}) y tipo de cambio real ${num(FC.sd[3], 1)}% (${RG.e[0]}–${RG.e[1]}, ITCRM del BCRA). Correlación crecimiento–tipo de cambio real: ${num(FC.corr[0][3], 2)} (en los años malos el peso se deprecia). ` + (FAN.fx ? `El salto del dólar pesa sobre el ${num(FXS * 100, 0)}% de la deuda en moneda extranjera (${debtLab(FC.fx_share_at)}).` : "Con el dólar desactivado, solo se mueven crecimiento, tasa y resultado primario.") + " Fuentes: INDEC, Sec. de Finanzas, Sec. de Hacienda y BCRA."; };
+  fanNote();
+  seg("sw-fan", [["si", "Con saltos del dólar"], ["no", "Sin saltos del dólar"]], () => FAN.fx ? "si" : "no", k => { FAN.fx = k === "si"; fanNote(); fanRef.draw(); });
   let seed;
   const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const nrm = () => Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
@@ -653,8 +696,9 @@ foot("sim", ["deuda_pib", "int_pib", "pot_g"], () => ({head: ["Año", "Deuda % P
     for (let n = 0; n < N; n++) {
       let d = d0e[1]; paths[0][n] = d;
       for (let t = 1; t <= T; t++) {
-        const r = sim.r + SG.r * nrm(), g = Math.max(-30, sim.g + SG.g * nrm()), p = sim.p + SG.p * nrm();
-        d = Math.max(0, d * (1 + r / 100) / (1 + g / 100) - p); paths[t][n] = d;
+        const z = [nrm(), nrm(), nrm(), nrm()], e = CH.map(row => row.reduce((acc, c, j) => acc + c * z[j], 0));
+        const g = Math.max(-30, sim.g + e[0]), r = sim.r + e[1], p = sim.p + e[2], fx = FAN.fx ? Math.max(-60, e[3]) : 0;
+        d = Math.max(0, d * (1 + r / 100) / (1 + g / 100) * (1 + FXS * fx / 100) - p); paths[t][n] = d;
       }
     }
     return paths.map((a, t) => { const s2 = Array.from(a).sort((x, z) => x - z); const q = f => d3.quantileSorted(s2, f);
@@ -1255,7 +1299,7 @@ document.getElementById("reset").onclick = () => { st.drill = {contrib: false, f
 
 function renderAll() {
   document.getElementById("rangeLabel").textContent = fd(st.from, "M") + " → " + fd(st.to, "M");
-  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr(); drawCourseNarr(); drawGaNarr(); drawMultNarr();
+  drawTimeline(); drawKpis(); drawRam(); drawFisDrill(); drawBlocks(); drawNarrative(); drawSocialNarr(); drawCourseNarr(); drawGaNarr(); drawMultNarr(); drawVarNarr();
   charts.forEach(c => c.draw());
   tables.forEach(t => t());
 }
