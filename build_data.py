@@ -1,0 +1,603 @@
+"""
+Construye data.js para el dashboard de diagnóstico macroeconómico (metodología IMF MDSx).
+
+Todas las series se descargan de fuentes oficiales:
+  - BCRA: API de Estadísticas v4 (api.bcra.gob.ar) y planilla ITCRM (bcra.gob.ar)
+  - INDEC / Ministerio de Economía: API de Series de Tiempo (datos.gob.ar)
+  - Secretaría de Finanzas: Datos trimestrales de la deuda pública (argentina.gob.ar)
+  - Recaudación tributaria (ARCA: DGI, DGA y Seguridad Social), serie publicada por la
+    Secretaría de Hacienda en datos.gob.ar
+
+Los únicos cálculos propios (marcados "calc" en cada serie) son transformaciones
+estándar del curso: variaciones, deflactación por IPC, contribuciones al crecimiento,
+filtro Hodrick-Prescott, ratios sobre PIB e impulso fiscal.
+
+Uso:  python build_data.py            (descarga todo en ./raw y escribe ./data.js)
+"""
+import csv, io, json, os, ssl, subprocess, sys, datetime as dt
+from collections import defaultdict
+import numpy as np
+import openpyxl
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAW = os.path.join(HERE, "raw")
+os.makedirs(RAW, exist_ok=True)
+
+def get(url, name, insecure=False):
+    path = os.path.join(RAW, name)
+    if not os.path.exists(path) or "--refresh" in sys.argv:
+        cmd = ["curl", "-s", "-L", "-m", "120", "-A", "Mozilla/5.0", "-o", path, url]
+        if insecure:
+            cmd.insert(1, "-k")
+        subprocess.run(cmd, check=True)
+    return path
+
+SSPM = "https://infra.datos.gob.ar/catalog/sspm/dataset"
+SERIES_API = "https://apis.datos.gob.ar/series/api/series/"
+BCRA = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{}?desde=2016-01-01&hasta=" + dt.date.today().isoformat() + "&limit=3000"
+
+def read_csv(path):
+    with open(path, encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    return rows
+
+def fnum(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+def bcra(i):
+    p = get(BCRA.format(i), f"bcra_{i}.json", insecure=True)
+    d = json.load(open(p, encoding="utf-8"))["results"][0]["detalle"]
+    return sorted((r["fecha"], float(r["valor"])) for r in d)
+
+def monthly(daily, how="mean"):
+    g = defaultdict(list)
+    for d, v in daily:
+        g[d[:7]].append(v)
+    out = []
+    for m in sorted(g):
+        vals = g[m]
+        out.append((m + "-01", sum(vals) / len(vals) if how == "mean" else vals[-1]))
+    return out
+
+def yoy(series, lag):
+    out = []
+    for i in range(lag, len(series)):
+        d, v = series[i]
+        p = series[i - lag][1]
+        if v is not None and p:
+            out.append((d, (v / p - 1) * 100))
+    return out
+
+def r(x, n=2):
+    return None if x is None else round(x, n)
+
+S = {}
+def add(key, label, unit, freq, source, url, data, module, calc=None, note=None, nd=2):
+    data = [(d, r(v, nd)) for d, v in data if v is not None]
+    S[key] = dict(label=label, unit=unit, freq=freq, source=source, url=url,
+                  module=module, calc=calc, note=note,
+                  last=data[-1][0] if data else None, data=data)
+
+SRC_INDEC = "INDEC (vía API Series de Tiempo, datos.gob.ar)"
+SRC_BCRA = "BCRA – API de Estadísticas v4"
+SRC_HAC = "Secretaría de Hacienda, Min. Economía (datos.gob.ar)"
+SRC_FIN = "Secretaría de Finanzas, Min. Economía"
+SRC_ARCA = "ARCA (DGI, DGA, Seg. Social) – serie de Secretaría de Hacienda (datos.gob.ar)"
+
+# ---------------------------------------------------------------- Monthly INDEC series
+ids = ["143.3_NO_PR_2004_A_31", "148.3_INIVELNAL_DICI_M_26", "148.3_INUCLEONAL_DICI_M_19",
+       "148.3_IREGULANAL_DICI_M_22", "77.3_IET_0_A_25", "78.3_IIT_0_A_25"]
+p = get(SERIES_API + "?ids=" + ",".join(ids) + "&start_date=2004-01-01&limit=1000&format=csv", "indec_mensual.csv")
+rows = read_csv(p)
+col = lambda c: [(x["indice_tiempo"], fnum(x[c])) for x in rows if fnum(x[c]) is not None]
+emae = col("emae_desestacionalizada")
+ipc = col("ipc_nivel_general_nacional")
+nucleo = col("ipc_nucleo_nacional")
+regul = col("ipc_regulados_nacional")
+expo = col("ica_exportaciones_totales")
+impo = col("ica_importaciones_totales")
+
+# BCRA inflation (published from INDEC) extends the INDEC index when datos.gob.ar lags
+inf_m = [(d[:8] + "01", v) for d, v in bcra(27)]
+inf_a = [(d[:8] + "01", v) for d, v in bcra(28)]
+rem = [(d[:8] + "01", v) for d, v in bcra(29)]
+ipc_ext = list(ipc)
+last = ipc_ext[-1][0]
+for d, v in inf_m:
+    if d > last:
+        ipc_ext.append((d, ipc_ext[-1][1] * (1 + v / 100)))
+IPC = dict(ipc_ext)
+
+def real(series):
+    """Deflacta a pesos del último mes con IPC disponible."""
+    base = ipc_ext[-1][1]
+    return [(d, v * base / IPC[d]) for d, v in series if d in IPC]
+
+URL_IPC = "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-5-31"
+add("ipc_m", "IPC nacional – variación mensual", "%", "M", "INDEC (publicado por BCRA)", "https://www.bcra.gob.ar/PublicacionesEstadisticas/Principales_variables.asp",
+    [x for x in inf_m if x[0] >= "2017-01-01"], "inflacion")
+add("ipc_a", "IPC nacional – variación interanual", "%", "M", "INDEC (publicado por BCRA)", "https://www.bcra.gob.ar/PublicacionesEstadisticas/Principales_variables.asp",
+    [x for x in inf_a if x[0] >= "2017-12-01"], "inflacion")
+add("nucleo_a", "IPC núcleo – variación interanual", "%", "M", SRC_INDEC, URL_IPC, yoy(nucleo, 12), "inflacion", calc="Variación interanual del índice")
+add("regul_a", "IPC regulados – variación interanual", "%", "M", SRC_INDEC, URL_IPC, yoy(regul, 12), "inflacion", calc="Variación interanual del índice")
+add("rem12", "Expectativa de inflación 12 meses (REM, mediana)", "%", "M", SRC_BCRA, "https://www.bcra.gob.ar/PublicacionesEstadisticas/Relevamiento_Expectativas_de_Mercado.asp", rem, "inflacion")
+
+# ---------------------------------------------------------------- Output gap (HP filter, Module 2)
+def hp(y, lam):
+    n = len(y)
+    D = np.zeros((n - 2, n))
+    for i in range(n - 2):
+        D[i, i:i + 3] = [1, -2, 1]
+    return np.linalg.solve(np.eye(n) + lam * D.T @ D, y)
+
+ly = np.log([v for _, v in emae])
+trend = hp(ly, 129600)
+add("emae", "EMAE desestacionalizado (índice 2004=100)", "índice", "M", SRC_INDEC,
+    "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-9-48", emae, "producto", nd=1)
+add("emae_trend", "Producto potencial (tendencia HP, λ=129.600)", "índice", "M", "Cálculo propio sobre EMAE (INDEC)",
+    "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-9-48", [(d, float(np.exp(t))) for (d, _), t in zip(emae, trend)],
+    "producto", calc="Filtro Hodrick-Prescott sobre log(EMAE s.e.), λ=129.600 (mensual) – Módulo 2 MDSx",
+    note="El filtro HP tiene sesgo de punta: los últimos 12–18 meses se revisan al llegar datos nuevos.", nd=1)
+add("gap", "Brecha de producto (EMAE vs. tendencia HP)", "% del potencial", "M", "Cálculo propio sobre EMAE (INDEC)",
+    "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-9-48", [(d, float((a - t) * 100)) for (d, _), a, t in zip(emae, ly, trend)],
+    "producto", calc="100 × (log EMAE − log tendencia HP)", note="Sesgo de punta del filtro HP.")
+tg = [(emae[i][0], float((trend[i] - trend[i - 12]) * 100)) for i in range(12, len(emae))]
+add("pot_g", "Crecimiento potencial (tendencia HP, i.a.)", "%", "M", "Cálculo propio sobre EMAE (INDEC)",
+    "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-9-48", tg, "producto", calc="Variación interanual de la tendencia HP")
+
+# ---------------------------------------------------------------- GDP and demand (Modules 1–3)
+p = get(f"{SSPM}/4/distribution/4.2/download/oferta-demanda-globales-precios-2004-valores-trimestrales-base-2004.csv", "od2004.csv")
+od = read_csv(p)
+def q(c):
+    return [(x["indice_tiempo"], fnum(x[c])) for x in od]
+pib = q("oferta_global_pib")
+comp = {
+    "c": ("Consumo privado", q("manda_global_consumo_priv"), 1),
+    "g": ("Consumo público", q("demanda_global_consumo_publico"), 1),
+    "i": ("Inversión (IBIF)", q("demanda_global_ibif_total"), 1),
+    "x": ("Exportaciones", q("demanda_global_exportacion"), 1),
+    "m": ("Importaciones", q("oferta_global_importacion"), -1),
+}
+URL_CN = "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-9-47"
+add("pib_yoy", "PIB real – variación interanual", "%", "Q", SRC_INDEC, URL_CN, yoy(pib, 4), "demanda", calc="Variación interanual, precios de 2004")
+contrib_rows = []
+for i in range(4, len(pib)):
+    d = pib[i][0]
+    base = pib[i - 4][1]
+    row = {"d": d, "pib": (pib[i][1] / base - 1) * 100}
+    tot = 0
+    for k, (lab, s, sg) in comp.items():
+        v = sg * (s[i][1] - s[i - 4][1]) / base * 100
+        row[k] = round(v, 2)
+        tot += v
+    row["o"] = round(row["pib"] - tot, 2)  # existencias + discrepancia + objetos valiosos
+    row["pib"] = round(row["pib"], 2)
+    contrib_rows.append(row)
+ibif_parts = {
+    "constr": ("Construcción", q("demanda_global_ibif_construccion")),
+    "eq_nac": ("Equipo durable nacional", q("demanda_global_ibif_equipo_durable_produccion_nacional")),
+    "eq_imp": ("Equipo durable importado", q("demanda_global_ibif_equipo_durable_produccion_importado")),
+}
+ibif_rows = []
+ibif = comp["i"][1]
+for i in range(4, len(pib)):
+    row = {"d": pib[i][0]}
+    for k, (lab, s) in ibif_parts.items():
+        row[k] = round((s[i][1] - s[i - 4][1]) / ibif[i - 4][1] * 100, 2)
+    row["tot"] = round((ibif[i][1] / ibif[i - 4][1] - 1) * 100, 2)
+    ibif_rows.append(row)
+inv_rate = [(pib[i][0], ibif[i][1] / pib[i][1] * 100) for i in range(len(pib))]
+add("inv_rate", "Tasa de inversión (IBIF / PIB, precios 2004)", "% del PIB", "Q", SRC_INDEC, URL_CN, inv_rate, "producto", calc="IBIF / PIB a precios constantes")
+
+# Nominal GDP (annual) for ratios
+p = get(f"{SSPM}/166/distribution/166.2/download/ingreso-ahorro-nacional-prestamo-neto-millones-pesos-precios-corrientes.csv", "ingahorro.csv")
+ia = read_csv(p)
+pibn = defaultdict(list)
+for x in ia:
+    if fnum(x["pib"]):
+        pibn[x["indice_tiempo"][:4]].append(fnum(x["pib"]))
+# INDEC publica el PIB nominal trimestral en valores anualizados: el anual es el promedio de los 4 trimestres
+PIBN = {y: sum(v) / 4 for y, v in pibn.items() if len(v) == 4}
+
+# ---------------------------------------------------------------- Monetary & financial (Modules 5–6)
+URL_BCRA = "https://www.bcra.gob.ar/PublicacionesEstadisticas/Principales_variables.asp"
+tamar = monthly([x for x in bcra(44) if x[0] >= "2017-01-01"])
+tamar_tea = monthly(bcra(45))
+badlar = monthly([x for x in bcra(7) if x[0] >= "2017-01-01"])
+add("badlar", "Tasa BADLAR bancos privados (TNA)", "% TNA", "M", SRC_BCRA, URL_BCRA, badlar, "monetaria", calc="Promedio mensual de datos diarios")
+add("tamar", "Tasa TAMAR bancos privados (TNA)", "% TNA", "M", SRC_BCRA, URL_BCRA, tamar, "monetaria", calc="Promedio mensual de datos diarios")
+REM = dict(rem)
+rr = [(d, ((1 + v / 100) / (1 + REM[d] / 100) - 1) * 100) for d, v in tamar_tea if d in REM]
+add("real_rate", "Tasa real ex ante (TAMAR TEA vs. inflación esperada REM 12m)", "%", "M", "Cálculo propio: BCRA (TAMAR, REM)", URL_BCRA, rr, "monetaria",
+    calc="(1+TAMAR efectiva anual)/(1+expectativa REM 12m) − 1")
+for key, idv, lab in [("bm", 15, "Base monetaria"), ("m2", 1239, "M2 privado"), ("prest", 26, "Préstamos al sector privado"), ("dep", 1526, "Depósitos del sector privado en pesos")]:
+    m = monthly(bcra(idv))
+    add(key + "_real", f"{lab} – variación real interanual", "%", "M", "Cálculo propio: BCRA deflactado por IPC (INDEC)", URL_BCRA,
+        yoy(real(m), 12), "monetaria" if key in ("bm", "m2") else "macrofin", calc="Promedio mensual, deflactado por IPC nacional, variación i.a.")
+
+# ---------------------------------------------------------------- Exchange rate & reserves (Modules 10–11)
+a3500 = bcra(5)
+add("tc_m", "Tipo de cambio mayorista A3500 (promedio mensual)", "$/US$", "M", SRC_BCRA, URL_BCRA, monthly([x for x in a3500 if x[0] >= "2017-01-01"]), "tcr", calc="Promedio mensual")
+band_lo, band_hi = dict(bcra(1187)), dict(bcra(1188))
+daily = [(d, v, band_lo.get(d), band_hi.get(d)) for d, v in a3500 if d >= "2025-04-14"]
+fx_band = [[d, r(v), r(lo), r(hi)] for d, v, lo, hi in daily if lo and hi]
+res = bcra(1)
+add("reservas", "Reservas internacionales brutas (fin de mes)", "US$ millones", "M", SRC_BCRA, URL_BCRA, monthly(res, "last"), "externa_sost", nd=0)
+
+p = get("https://www.bcra.gob.ar/Pdfs/PublicacionesEstadisticas/ITCRMSerie.xlsx", "itcrm.xlsx")
+ws = openpyxl.load_workbook(p, read_only=True, data_only=True)["ITCRM y bilaterales prom. mens."]
+rows_x = list(ws.iter_rows(values_only=True))
+hdr = [str(h).strip() if h else "" for h in rows_x[1]]
+URL_TCR = "https://www.bcra.gob.ar/PublicacionesEstadisticas/Indice_tipo_cambio_real_multilateral.asp"
+for key, name in [("itcrm", "ITCRM"), ("itcr_br", "ITCRB Brasil"), ("itcr_us", "ITCRB Estados Unidos"), ("itcr_cn", "ITCRB China"), ("itcr_eu", "ITCRB Zona Euro")]:
+    j = hdr.index(name)
+    ser = [(x[0].strftime("%Y-%m-01"), x[j]) for x in rows_x[2:] if isinstance(x[0], dt.datetime) and isinstance(x[j], (int, float))]
+    lab = "ITCRM – multilateral" if key == "itcrm" else "ITCR bilateral " + name.replace("ITCRB ", "")
+    add(key, lab + " (17-12-15=100)", "índice", "M", "BCRA – Índice de Tipo de Cambio Real", URL_TCR, [s for s in ser if s[0] >= "2004-01-01"], "tcr", nd=1,
+        note="Suba = depreciación real (ganancia de competitividad-precio). Datos provisorios.")
+
+# ---------------------------------------------------------------- External position (Module 9)
+p = get(f"{SSPM}/160/distribution/160.2/download/estimacion-palance-pagos-mbp6-trimestral.csv", "bop.csv")
+bop = read_csv(p)
+bk = {"cc": "total_cuenta_corriente", "bienes": "cuenta_corriente_bienes_servicios_total_bienes",
+      "serv": "cuenta_corriente_bienes_servicios_total_servicios", "ip": "cuenta_corriente_total_ingresos_primarios",
+      "is": "cuenta_corriente_ingresos_secundarios", "cf": "total_cuenta_financiera", "ide": "cuenta_financiera_total_inversion_directa",
+      "cart": "cuenta_financiera_total_inversion_cartera", "otra": "cuenta_financiera_total_otra_inversion", "resv": "activos_reserva"}
+bop_rows = []
+for x in bop:
+    if x["indice_tiempo"] < "2016-01-01":
+        continue
+    row = {"d": x["indice_tiempo"]}
+    for k, c in bk.items():
+        row[k] = r(fnum(x[c]), 0)
+    bop_rows.append(row)
+saldo = [(d, e - i) for (d, e), (_, i) in zip(expo, impo)]
+add("expo", "Exportaciones de bienes (ICA)", "US$ millones", "M", SRC_INDEC, "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-2-40", [x for x in expo if x[0] >= "2016-01-01"], "externa", nd=0)
+add("impo", "Importaciones de bienes (ICA)", "US$ millones", "M", SRC_INDEC, "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-2-40", [x for x in impo if x[0] >= "2016-01-01"], "externa", nd=0)
+add("saldo", "Saldo comercial de bienes (ICA)", "US$ millones", "M", SRC_INDEC, "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-2-40", [x for x in saldo if x[0] >= "2016-01-01"], "externa", nd=0, calc="Exportaciones − importaciones")
+
+# ---------------------------------------------------------------- Fiscal (Module 7)
+p = get(f"{SSPM}/452/distribution/452.3/download/imig-mensual.csv", "imig.csv")
+im = read_csv(p)
+cols = list(im[0].keys())
+inc_cols = cols[cols.index("iva_neto_reintegros"):cols.index("ingresos_capital") + 1]
+tax_groups = {
+    "IVA": ["iva_neto_reintegros"], "Ganancias": ["ganancias"], "Seguridad social": ["aportes_contribuciones_seguridad_social"],
+    "Débitos y créditos": ["debitos_creditos"], "Derechos de exportación": ["derechos_exportacion"], "Derechos de importación": ["derechos_importacion"],
+    "Otros tributarios": ["bienes_personales", "impuestos_internos", "combustibles", "resto_tributarios"],
+    "No tributarios y otros": [c for c in inc_cols if c not in ("iva_neto_reintegros", "ganancias", "aportes_contribuciones_seguridad_social", "debitos_creditos",
+                                                                 "derechos_exportacion", "derechos_importacion", "bienes_personales", "impuestos_internos", "combustibles", "resto_tributarios")],
+}
+sp_cols = cols[cols.index("jubilaciones_pensiones_contributivas"):cols.index("fondo_federal_solidario") + 1]
+sp_groups = {
+    "Jubilaciones y pensiones": ["jubilaciones_pensiones_contributivas"],
+    "Asignaciones y AUH": ["asignacion_familiares_hijo"],
+    "Pensiones no contributivas": ["pensiones_no_contributivas"],
+    "PAMI y otros programas": ["prestaciones_inssjp", "otros_programas"],
+    "Subsidios energía y transporte": ["energia", "transporte", "otras_funciones"],
+    "Salarios y funcionamiento": ["salarios", "otros_gastos_funcionamiento"],
+    "Transferencias a provincias": [c for c in sp_cols if c.startswith("transferencias_corrientes_provincias")] + ["fondo_federal_solidario"],
+    "Universidades, empresas y otros": ["otros_corrientes_transferencias_universidades", "otros_corrientes_deficit_operativo_empresas_publicas", "otros_corrientes_resto"],
+    "Gasto de capital": [c for c in sp_cols if c.startswith("capital_")],
+}
+fis_m = []
+for x in im:
+    d = x["indice_tiempo"]
+    v = {c: fnum(x[c]) or 0.0 for c in cols if c != "indice_tiempo"}
+    ing = sum(v[c] for c in inc_cols)
+    rp = v["resultado_primario"]
+    fis_m.append(dict(d=d, ing=ing, gp=ing - rp, rp=rp, int=v["intereses_netos"], rf=v["resultado_financiero"],
+                      tax={k: sum(v[c] for c in cs) for k, cs in tax_groups.items()},
+                      sp={k: sum(v[c] for c in cs) for k, cs in sp_groups.items()}))
+# check: groups add up
+chk = max(abs(sum(m["sp"].values()) - m["gp"]) for m in fis_m)
+print("control gasto primario (máx. diferencia, millones $):", round(chk, 1))
+fis_annual = []
+years = sorted({m["d"][:4] for m in fis_m})
+for y in years:
+    ms = [m for m in fis_m if m["d"][:4] == y]
+    if len(ms) != 12:
+        continue
+    row = {"y": y}
+    for k in ("ing", "gp", "rp", "int", "rf"):
+        row[k] = sum(m[k] for m in ms)
+    row["tax"] = {k: sum(m["tax"][k] for m in ms) for k in tax_groups}
+    row["sp"] = {k: sum(m["sp"][k] for m in ms) for k in sp_groups}
+    if y in PIBN:
+        pb = PIBN[y]
+        out = {"y": y, "pib": True}
+        for k in ("ing", "gp", "rp", "int", "rf"):
+            out[k] = round(row[k] / pb * 100, 2)
+        out["tax"] = {k: round(v / pb * 100, 2) for k, v in row["tax"].items()}
+        out["sp"] = {k: round(v / pb * 100, 2) for k, v in row["sp"].items()}
+        fis_annual.append(out)
+for i in range(1, len(fis_annual)):
+    fis_annual[i]["imp"] = round(-(fis_annual[i]["rp"] - fis_annual[i - 1]["rp"]), 2)
+# 12-month rolling, real pesos of last month
+fis_roll = []
+for i in range(11, len(fis_m)):
+    w = fis_m[i - 11:i + 1]
+    if not all(m["d"] in IPC for m in w):
+        continue
+    def rs(k): return sum(m[k] * ipc_ext[-1][1] / IPC[m["d"]] for m in w) / 1e6  # billones
+    fis_roll.append({"d": fis_m[i]["d"], "ing": r(rs("ing")), "gp": r(rs("gp")), "rp": r(rs("rp")), "int": r(rs("int")), "rf": r(rs("rf"))})
+# monthly real (for drill-down) last 36 months
+fis_month = []
+for m in fis_m:
+    if m["d"] in IPC and m["d"] >= "2023-01-01":
+        k = ipc_ext[-1][1] / IPC[m["d"]] / 1e6
+        fis_month.append({"d": m["d"], "rp": r(m["rp"] * k, 3), "rf": r(m["rf"] * k, 3), "ing": r(m["ing"] * k, 3), "gp": r(m["gp"] * k, 3)})
+
+p = get(f"{SSPM}/172/distribution/172.3/download/recaudacion-tributaria-datos-mensuales.csv", "recaud.csv")
+rc = read_csv(p)
+for key, c, lab in [("rec_tot", "total_recaudacion", "Recaudación total"), ("rec_dgi", "subtotal_dgi", "Recaudación DGI (impositiva)"),
+                    ("rec_dga", "subtotal_dga", "Recaudación DGA (aduana)"), ("rec_ss", "seguridad_social", "Recaudación Seguridad Social")]:
+    s = [(x["indice_tiempo"], fnum(x[c])) for x in rc if fnum(x[c])]
+    add(key, lab + " – variación real interanual", "%", "M", SRC_ARCA, "https://www.afip.gob.ar/institucional/estudios/recaudacion/", yoy(real(s), 12), "fiscal",
+        calc="Deflactada por IPC nacional, variación i.a.")
+
+# ---------------------------------------------------------------- Debt sustainability (Module 8)
+# Último cuadro trimestral de deuda publicado por la Secretaría de Finanzas (se busca en su página; si falla, se usa el último conocido)
+def ultimo_cuadro_deuda():
+    import re
+    try:
+        html = subprocess.run(["curl", "-s", "-L", "-m", "60", "-A", "Mozilla/5.0", "https://www.argentina.gob.ar/economia/finanzas/datos-trimestrales-de-la-deuda"],
+                              capture_output=True, check=True).stdout.decode("utf-8", "ignore")
+        full = re.findall(r'https://www\.argentina\.gob\.ar/sites/default/files/deuda_publica_\d{2}-\d{2}-\d{4}[^"]*?\.xlsx', html)
+        if full:
+            return max(full, key=lambda u: tuple(reversed(re.search(r"(\d{2})-(\d{2})-(\d{4})", u).groups())))
+    except Exception as e:
+        print("Aviso: no se pudo leer la página de deuda:", e)
+    return "https://www.argentina.gob.ar/sites/default/files/deuda_publica_30-06-2026_0.xlsx"
+URL_DEUDA_XLSX = ultimo_cuadro_deuda()
+print("Cuadro de deuda:", URL_DEUDA_XLSX)
+p = get(URL_DEUDA_XLSX, "deuda.xlsx")
+ws = openpyxl.load_workbook(p, read_only=True, data_only=True)["A.4.7"]
+rws = list(ws.iter_rows(values_only=True))
+yrs = [str(c).split(" (")[0].strip() for c in rws[7][3:] if c is not None]
+def drow(i, scale=100):
+    vals = rws[i][3:3 + len(yrs)]
+    return [(y, v * scale) for y, v in zip(yrs, vals) if isinstance(v, (int, float))]
+URL_DEU = "https://www.argentina.gob.ar/economia/finanzas/datos-trimestrales-de-la-deuda"
+debt = {
+    "deuda_pib": ("Deuda bruta Adm. Central", "% del PIB", drow(9)),
+    "deuda_ext_pib": ("Deuda externa Adm. Central", "% del PIB", drow(10)),
+    "int_pib": ("Intereses pagados", "% del PIB", drow(11)),
+    "deuda_me": ("Deuda en moneda extranjera", "% de la deuda bruta", drow(13)),
+    "deuda_cer": ("Deuda ajustable por CER", "% de la deuda bruta", drow(14)),
+    "vida": ("Vida promedio de la deuda bruta", "años", drow(20, 1)),
+    "me_res": ("Deuda en moneda extranjera / reservas", "% de reservas", drow(22)),
+    "me_x": ("Deuda en moneda extranjera / exportaciones", "% de exportaciones", drow(25)),
+}
+for k, (lab, unit, ser) in debt.items():
+    add(k, lab, unit, "A", SRC_FIN, URL_DEU, ser, "sostenibilidad",
+        note="Último dato: II trim. 2026 (ratios trimestrales sobre PIB de 4 trimestres). Excluye deuda elegible no presentada al canje, salvo el ratio de deuda bruta." if k == "deuda_pib" else None)
+
+# ---------------------------------------------------------------- Profundización fiscal
+# Acumulado del año en curso vs. mismos meses del año anterior, en pesos constantes (billones)
+yl = fis_m[-1]["d"][:4]
+nm = int(fis_m[-1]["d"][5:7])
+def ytd(y):
+    ms = [m for m in fis_m if m["d"][:4] == y and int(m["d"][5:7]) <= nm and m["d"] in IPC]
+    k = lambda m: ipc_ext[-1][1] / IPC[m["d"]] / 1e6
+    o = {key: r(sum(m[key] * k(m) for m in ms), 2) for key in ("ing", "gp", "rp", "int", "rf")}
+    o["tax"] = {g: r(sum(m["tax"][g] * k(m) for m in ms), 2) for g in tax_groups}
+    o["sp"] = {g: r(sum(m["sp"][g] * k(m) for m in ms), 2) for g in sp_groups}
+    return o
+fis_ytd = {"year": yl, "months": nm, "base": ipc_ext[-1][0], "cur": ytd(yl), "prev": ytd(str(int(yl) - 1))}
+
+# ---------------------------------------------------------------- Profundización deuda (Secretaría de Finanzas)
+wbd = openpyxl.load_workbook(p, read_only=True, data_only=True)
+def sheet_rows(name):
+    return [[c for c in rw] for rw in wbd[name].iter_rows(values_only=True)]
+def find(rows, label, start=0):
+    for i in range(start, len(rows)):
+        t = next((c for c in rows[i] if isinstance(c, str) and c.strip()), None)
+        if t and t.strip().upper().startswith(label.upper()):
+            return i
+    raise KeyError(label)
+def nums(row):
+    return [c for c in row if isinstance(c, (int, float))]
+a21 = sheet_rows("A.2.1")
+hdr_i = find(a21, "Saldo al")
+dates21 = [c.replace("Saldo al ", "") for c in a21[hdr_i] if isinstance(c, str) and c.startswith("Saldo")]
+def v21(label, start=0):
+    return [x / 1e6 for x in nums(a21[find(a21, label, start)])]  # miles de US$ -> miles de millones
+lp = find(a21, "III- MEDIANO")
+cp = find(a21, "IV- CORTO")
+oi = v21("ORGANISMOS INTERNACIONALES", lp)
+fmi = v21("- FMI", lp)
+debt_by = {
+    "dates": dates21,
+    "rows": [
+        ["Bonos en pesos", v21("- Moneda nacional", lp)],
+        ["Bonos en moneda extranjera", v21("- Moneda extranjera", lp)],
+        ["Letras del Tesoro", [a + b for a, b in zip(v21("LETRAS DEL TESORO", lp), v21("LETRAS DEL TESORO", cp))]],
+        ["FMI", fmi],
+        ["Otros organismos internacionales (BID, Banco Mundial, CAF…)", [a - b for a, b in zip(oi, fmi)]],
+        ["Adelantos transitorios del BCRA", [a + b for a, b in zip(v21("ADELANTOS TRANSITORIOS BCRA", lp), v21("ADELANTOS TRANSITORIOS BCRA", cp))]],
+    ],
+    "total": v21("II- DEUDA BRUTA"),
+}
+debt_by["rows"].append(["Otros (bonos de corto plazo, avales, bancos…)", [t - sum(rw[1][i] for rw in debt_by["rows"]) for i, t in enumerate(debt_by["total"])]])
+debt_by["rows"] = [[l, [round(x, 2) for x in v]] for l, v in debt_by["rows"]]
+debt_by["total"] = [round(x, 2) for x in debt_by["total"]]
+
+a14 = sheet_rows("A.1.4")
+def v14(label):
+    return nums(a14[find(a14, label)])[4] / 1e6  # columna "Total deuda bruta" en miles de US$
+debt_cur = [["Pesos ajustables por inflación (CER)", v14("Deuda ajustable por CER")], ["Pesos sin ajuste (tasa fija o variable)", v14("Deuda no ajustable por CER")],
+            ["Dólares", v14("Deuda en dólares")], ["DEG (préstamos del FMI)", v14("Deuda en Derechos")], ["Euros", v14("Deuda en Euros")],
+            ["Yenes y otras", v14("Deuda en Yenes") + v14("Deuda en otras monedas")]]
+debt_cur = [[l, round(v, 2)] for l, v in debt_cur]
+
+a36 = sheet_rows("A.3.6")
+yi = find(a36, "TIPO DE ACREEDOR")
+mat_years = [c for c in a36[yi] if isinstance(c, int)]
+ti = find(a36, "TOTAL", yi + 1)
+cap = nums(a36[find(a36, "CAPITAL", ti)])[:len(mat_years)]
+inte = nums(a36[find(a36, "INTERÉS", ti)])[:len(mat_years)]
+mat_note = next((c for c in a36[find(a36, "(En miles")] if isinstance(c, str)), "")
+maturities = {"years": mat_years[:10], "cap": [round(x / 1e6, 2) for x in cap[:10]], "int": [round(x / 1e6, 2) for x in inte[:10]], "fx": mat_note.strip("() ")}
+add("int_rec", "Intereses pagados como % de la recaudación", "% de recursos tributarios", "A", SRC_FIN, URL_DEU, drow(28), "sostenibilidad")
+
+# ---------------------------------------------------------------- Profundización externa
+p = get(f"{SSPM}/74/distribution/74.3/download/intercambio-comercial-argentino-mensual.csv", "ica.csv")
+ica = [x for x in read_csv(p) if x["indice_tiempo"] >= "2015-01-01"]
+EXP = {"Productos primarios": "ica_exportacion_productos_primarios", "Manufacturas de origen agropecuario (MOA)": "ica_exportacion_manufacturas_origen_agropecuario",
+       "Manufacturas de origen industrial (MOI)": "ica_exportacion_manufacturas_origen_industrial", "Combustibles y energía": "ica_exportacion_combustible_energia"}
+IMP = {"Bienes intermedios": "ica_importaciones_bienes_intermedios", "Piezas y accesorios para bienes de capital": "ica_importaciones_piezas_accesorios_bienes_capital",
+       "Bienes de capital": "ica_importaciones_bienes_capital", "Bienes de consumo": "ica_importaciones_bienes_consumo",
+       "Combustibles y lubricantes": "ica_importaciones_combustibles_lubricantes", "Vehículos de pasajeros": "ica_importaciones_vehiculos_automotores_pasajeros",
+       "Resto": "ica_importaciones_resto"}
+def by_year(rows, cols):
+    last = max(x["indice_tiempo"] for x in rows if fnum(x[list(cols.values())[0]]) is not None)
+    ly, lm = last[:4], int(last[5:7])
+    out = []
+    for y in sorted({x["indice_tiempo"][:4] for x in rows}):
+        ms = [x for x in rows if x["indice_tiempo"][:4] == y and fnum(x[list(cols.values())[0]]) is not None]
+        if len(ms) == 12:
+            out.append({"y": y, "v": {k: round(sum(fnum(x[c]) or 0 for x in ms), 0) for k, c in cols.items()}})
+    # últimos 12 meses y mismos 12 meses un año antes
+    def roll(endy, endm):
+        keys = []
+        for i in range(12):
+            mm = endm - i; yy = int(endy)
+            while mm <= 0: mm += 12; yy -= 1
+            keys.append(f"{yy}-{mm:02d}-01")
+        ms = [x for x in rows if x["indice_tiempo"] in keys]
+        return {k: round(sum(fnum(x[c]) or 0 for x in ms), 0) for k, c in cols.items()}
+    return {"years": out, "last": last, "l12": roll(ly, lm), "p12": roll(str(int(ly) - 1), lm)}
+trade_x = by_year(ica, EXP)
+trade_m = by_year(ica, IMP)
+
+p = get(f"{SSPM}/77/distribution/77.3/download/exportaciones-por-paises-regiones-mensual.csv", "expo_paises.csv")
+ep = read_csv(p)
+DEST = {"Brasil": "ica_exportaciones_brasil", "China": "ica_exportaciones_china", "Estados Unidos": "ica_exportaciones_estados_unidos", "Chile": "ica_exportaciones_chile",
+        "India": "ica_exportaciones_india", "Resto del Mercosur": None, "Total": "ica_exportaciones_totales"}
+dest_cols = {k: c for k, c in DEST.items() if c}
+dest = by_year([x for x in ep if x["indice_tiempo"] >= "2015-01-01"], dest_cols)
+for blk in [dest["l12"], dest["p12"]]:
+    blk["Resto del mundo"] = blk["Total"] - sum(v for k, v in blk.items() if k != "Total")
+
+# Cuenta corriente anual como % del PIB en dólares (PIB nominal INDEC / tipo de cambio A3500 promedio)
+fx_y = defaultdict(list)
+for d, v in a3500:
+    fx_y[d[:4]].append(v)
+cc_y = defaultdict(list)
+for x in bop:
+    if fnum(x["total_cuenta_corriente"]) is not None:
+        cc_y[x["indice_tiempo"][:4]].append(fnum(x["total_cuenta_corriente"]))
+cc_pib = []
+for y in sorted(PIBN):
+    if y >= "2016" and len(cc_y.get(y, [])) == 4 and fx_y.get(y):
+        pib_usd = PIBN[y] / (sum(fx_y[y]) / len(fx_y[y]))  # millones de US$
+        cc_pib.append((y, sum(cc_y[y]) / pib_usd * 100))
+add("cc_pib", "Cuenta corriente anual", "% del PIB", "A", "Cálculo propio: INDEC (balanza de pagos y PIB) y BCRA (A3500)", "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-35-45",
+    cc_pib, "externa", calc="Suma de 4 trimestres / (PIB nominal ÷ tipo de cambio A3500 promedio del año)")
+# Reservas en meses de importaciones
+impo_d = dict(impo)
+res_m = monthly(res, "last")
+cov = []
+for d, v in res_m:
+    ks = sorted(k for k in impo_d if k <= d)[-12:]
+    if len(ks) == 12 and (int(d[:4]) * 12 + int(d[5:7])) - (int(ks[-1][:4]) * 12 + int(ks[-1][5:7])) <= 3:
+        cov.append((d, v / (sum(impo_d[k] for k in ks) / 12)))
+add("res_meses", "Reservas en meses de importaciones", "meses", "M", "Cálculo propio: BCRA (reservas) e INDEC (importaciones)", URL_BCRA, [c for c in cov if c[0] >= "2016-01-01"], "externa_sost",
+    calc="Reservas brutas de fin de mes / promedio mensual de importaciones de los últimos 12 meses", nd=1)
+# Compras netas de divisas del BCRA
+compras = defaultdict(float)
+for d, v in bcra(78):
+    compras[d[:7] + "-01"] += v
+add("compras", "Compras de divisas del BCRA (suma mensual)", "US$ millones", "M", SRC_BCRA, URL_BCRA, sorted(compras.items()), "externa_sost", nd=0,
+    calc="Suma mensual de la variación diaria de reservas por compra de divisas")
+
+# ---------------------------------------------------------------- Reservas: brutas y una aproximación parcial a las netas
+# Solo componentes que publica el BCRA en su API: encajes de depósitos en dólares (cuentas corrientes en ME en el BCRA, id 1243)
+# y depósitos del Tesoro en moneda extranjera en el BCRA (id 1266, en pesos; desde 2024, se pasan a US$ con el A3500).
+URL_RES = "https://www.bcra.gob.ar/PublicacionesEstadisticas/Principales_variables.asp"
+enc_m = dict(monthly(bcra(1243), "last"))
+tes_ars = dict(monthly(bcra(1266), "last"))
+fx_last = dict(monthly(a3500, "last"))
+res_last = monthly(res, "last")
+add("encajes", "Encajes de depósitos en dólares en el BCRA", "US$ millones", "M", SRC_BCRA, URL_RES, [(d, v) for d, v in enc_m.items() if d >= "2016-01-01"], "externa_sost", nd=0,
+    calc="Cuentas corrientes en moneda extranjera en el BCRA (variable 1243), último dato de cada mes")
+add("res_sin_enc", "Reservas brutas menos encajes en dólares", "US$ millones", "M", "Cálculo propio sobre BCRA – API de Estadísticas v4", URL_RES,
+    [(d, v - enc_m[d]) for d, v in res_last if d in enc_m and d >= "2016-01-01"], "externa_sost", nd=0,
+    calc="Reservas internacionales (var. 1) − cuentas corrientes en moneda extranjera en el BCRA (var. 1243), fin de mes",
+    note="Aproximación parcial: no descuenta el swap con China, pases con bancos del exterior ni otros pasivos de corto plazo que la API del BCRA no publica. No es la definición de reservas netas del programa con el FMI.")
+add("res_sin_enc_tes", "Reservas brutas menos encajes y depósitos del Tesoro en dólares", "US$ millones", "M", "Cálculo propio sobre BCRA – API de Estadísticas v4", URL_RES,
+    [(d, v - enc_m[d] - tes_ars[d] / fx_last[d]) for d, v in res_last if d in enc_m and d in tes_ars and d in fx_last], "externa_sost", nd=0,
+    calc="Además resta los depósitos del gobierno en moneda extranjera en el BCRA (var. 1266, pesos ÷ A3500 de fin de mes). Serie disponible desde 2024.")
+
+# ---------------------------------------------------------------- Empleo, salarios y pobreza (INDEC y Secretaría de Trabajo)
+URL_EPH = "https://www.indec.gob.ar/indec/web/Nivel4-Tema-4-31-58"
+eph = read_csv(get(f"{SSPM}/42/distribution/42.3/download/evolucion-principales-variables-ocupacionales-eph-continua-valores-trimestrales.csv", "eph.csv"))
+for key, c, lab in [("desocup", "eph_continua_desocupacion_total", "Tasa de desocupación"), ("empleo", "eph_continua_empleo_total", "Tasa de empleo"),
+                    ("actividad", "eph_continua_actividad_total", "Tasa de actividad"), ("subocup", "eph_continua_subocupacion_total", "Tasa de subocupación")]:
+    add(key, lab, "% de la población económicamente activa" if key in ("desocup", "subocup") else "% de la población total", "Q", SRC_INDEC + " – EPH, 31 aglomerados", URL_EPH,
+        [(x["indice_tiempo"], fnum(x[c]) * 100) for x in eph if fnum(x[c]) is not None and x["indice_tiempo"] >= "2016-01-01"], "social", nd=1)
+
+URL_SIPA = "https://www.argentina.gob.ar/trabajo/estadisticas"
+sipa = read_csv(get(f"{SSPM}/151/distribution/151.1/download/trabajadores-registrados-modalidad-ocupacional-principal-mensual-total-pais-miles-base-2012.csv", "sipa.csv"))
+SIPA_C = {"Asalariados privados": "asalariados_priv_sin_estac", "Asalariados públicos": "asalariados_pub_sin_estac", "Casas particulares": "asalariados_casas_particulares_sin_estac",
+          "Autónomos": "independientes_autonomos_sin_estac", "Monotributo": "independientes_monotributo_sin_estac", "Monotributo social": "independientes_monotributo_social_sin_estac"}
+sipa = [x for x in sipa if x["indice_tiempo"] >= "2016-01-01" and fnum(x["total_sin_estac"]) is not None]
+add("sipa_tot", "Trabajadores registrados (total)", "miles de personas", "M", "Secretaría de Trabajo – SIPA (datos.gob.ar)", URL_SIPA,
+    [(x["indice_tiempo"], fnum(x["total_sin_estac"])) for x in sipa], "social", nd=0, calc="Serie sin estacionalidad")
+add("sipa_priv", "Asalariados registrados del sector privado", "miles de personas", "M", "Secretaría de Trabajo – SIPA (datos.gob.ar)", URL_SIPA,
+    [(x["indice_tiempo"], fnum(x["asalariados_priv_sin_estac"])) for x in sipa], "social", nd=0, calc="Serie sin estacionalidad")
+sipa_comp = {"last": sipa[-1]["indice_tiempo"], "cats": list(SIPA_C),
+             "rows": [{"d": x["indice_tiempo"], **{k: fnum(x[c]) for k, c in SIPA_C.items()}} for x in sipa]}
+
+URL_SAL = "https://www.indec.gob.ar/indec/web/Nivel4-Tema-4-31-61"
+sal = read_csv(get(f"{SSPM}/149/distribution/149.1/download/indice-salarios-periodicidad-mensual-base-octubre-2016.csv", "sal.csv"))
+SAL_C = [("sal_tot", "indice_salarios", "Total"), ("sal_priv", "indice_salarios_registrado_sector_privado", "Registrados del sector privado"),
+         ("sal_pub", "indice_salarios_registrado_sector_publico", "Registrados del sector público"), ("sal_nr", "indice_salarios_no_registrado_sector_privado", "No registrados")]
+for key, c, lab in SAL_C:
+    s = [(x["indice_tiempo"], fnum(x[c])) for x in sal if fnum(x[c]) is not None and x["indice_tiempo"] in IPC]
+    base = sum(v / IPC[d] for d, v in s if d[:4] == "2017") / 12  # índice real, promedio 2017 = 100
+    add(key, "Salario real – " + lab, "índice, promedio 2017 = 100", "M", SRC_INDEC + " – Índice de salarios", URL_SAL,
+        [(d, v / IPC[d] / base * 100) for d, v in s if d >= "2016-01-01"], "social", nd=1,
+        calc="Índice de salarios deflactado por IPC; promedio 2017 = 100",
+        note="Según la metodología del INDEC, el índice de asalariados no registrados refleja los salarios con un rezago de 5 meses." if key == "sal_nr" else None)
+
+URL_POB = "https://www.indec.gob.ar/indec/web/Nivel4-Tema-4-46-152"
+pob = read_csv(get(f"{SSPM}/64/distribution/64.2/download/poblacion-con-ingresos-por-debajo-linea-pobreza-eph-continua.csv", "pobreza.csv"))
+add("pobreza", "Personas bajo la línea de pobreza", "% de las personas", "S", SRC_INDEC + " – EPH, 31 aglomerados urbanos", URL_POB,
+    [(x["indice_tiempo"], fnum(x["poblacion_pobre_pct_total_continua"]) * 100) for x in pob if fnum(x["poblacion_pobre_pct_total_continua"]) is not None and x["indice_tiempo"] >= "2016-01-01"],
+    "social", nd=1, note="Dato semestral: enero-junio o julio-diciembre. Se toma el archivo CSV del INDEC; la fecha indica el inicio del semestre.")
+
+out = {
+    "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+    "series": S,
+    "contrib": contrib_rows,
+    "contrib_labels": {k: v[0] for k, v in comp.items()} | {"o": "Existencias y discrepancia"},
+    "ibif": ibif_rows,
+    "ibif_labels": {k: v[0] for k, v in ibif_parts.items()},
+    "bop": bop_rows,
+    "fx_band": fx_band,
+    "fis_annual": fis_annual,
+    "fis_roll": fis_roll,
+    "fis_month": fis_month,
+    "pib_nominal_years": sorted(PIBN),
+    "fis_ytd": fis_ytd,
+    "debt_by": debt_by,
+    "debt_cur": debt_cur,
+    "maturities": maturities,
+    "trade_x": trade_x,
+    "trade_m": trade_m,
+    "dest": dest,
+    "sipa_comp": sipa_comp,
+}
+with open(os.path.join(HERE, "data.js"), "w", encoding="utf-8") as f:
+    f.write("// Generado por build_data.py – fuentes oficiales (BCRA, INDEC, Min. Economía, ARCA). No editar a mano.\n")
+    f.write("window.MACRO = ")
+    json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    f.write(";\n")
+print("ok", len(S), "series;", os.path.getsize(os.path.join(HERE, "data.js")) // 1024, "KB")
+for k, v in S.items():
+    print(f"  {k:12s} {v['last']}  {v['data'][-1][1]}")

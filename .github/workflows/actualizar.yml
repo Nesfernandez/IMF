@@ -1,0 +1,54 @@
+# Actualiza los datos oficiales todos los días y publica el tablero en Netlify.
+# Si alguna fuente falla, el flujo se detiene y el sitio conserva la última versión buena.
+name: Actualizar datos y publicar
+
+on:
+  schedule:
+    - cron: "0 12 * * *"   # todos los días a las 9:00 de Argentina (12:00 UTC)
+  workflow_dispatch:        # botón "Run workflow" para correrlo a mano
+
+permissions:
+  contents: write
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Descargar datos oficiales y generar data.js
+        run: python build_data.py --refresh
+
+      - name: Control de calidad
+        run: |
+          size=$(stat -c%s data.js)
+          echo "data.js: $size bytes"
+          test "$size" -gt 150000 || { echo "data.js demasiado chico: no se publica"; exit 1; }
+
+      - name: Armar la carpeta del sitio
+        run: |
+          mkdir -p dist
+          cp index.html app.js data.js dist/
+          printf '[build]\n  publish = "."\n  command = ""\n' > dist/netlify.toml
+
+      - name: Publicar en Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: 9f27200b-7740-42c3-8818-4324914fca46
+        run: npx -y netlify-cli@17 deploy --prod --dir dist --site "$NETLIFY_SITE_ID" --message "Actualización automática $(date -u +%F)"
+
+      - name: Guardar data.js en el repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data.js
+          git diff --cached --quiet || git commit -m "Datos actualizados $(date -u +%F)"
+          git push

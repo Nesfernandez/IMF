@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnóstico macro Argentina</title>
+<meta name="claude:search" content="Dashboard interactivo de diagnóstico macroeconómico de Argentina organizado según la metodología de diagnóstico macroeconómico del FMI: sector real, precios y moneda, fiscal, sector externo y riesgos. Se filtra por período y bloque, con gráficos vinculados, drill-down y tooltips con la fuente oficial de cada dato (BCRA, INDEC, Ministerio de Economía, ARCA). Incluye un simulador de dinámica de deuda y una matriz de evaluación de riesgos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1624);--panel:light-dark(#ffffff,#111e30);--ink:light-dark(#0f1b2b,#e9eef5);--ink2:light-dark(#566275,#9aa8bb);
+--line:light-dark(#e3e8ef,#22324a);--grid:light-dark(#eef1f5,#1a2a40);--band:light-dark(#74acdf,#163a5e);--bandink:light-dark(#0b2340,#eaf3fc);
+--sol:#f6b40e;--wash:light-dark(#f4f7fb,#0f1b2b);
+--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+--s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23);--s7:light-dark(#6a4ce2,#9887ef);--s8:light-dark(#ec4647,#eb6263);
+--pos:light-dark(#257de0,#338ced);--neg:light-dark(#ec4647,#eb6263);--mid:light-dark(#9aa3ad,#5b6878);
+--good:light-dark(#0a7d2c,#3fbf5f);--bad:light-dark(#c62828,#ff6b6b);--warn:light-dark(#a86400,#f2a600)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:120px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:inherit}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:max(16px,4vw)}
+header{background:var(--band);color:var(--bandink);padding-block:28px 22px}
+header .kick{font-size:14px;font-weight:600;opacity:.85;margin:0 0 6px}
+h1{font-size:clamp(28px,4.2vw,46px);line-height:1.08;font-weight:800;margin:0 0 10px;max-width:24ch;letter-spacing:-.01em}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.lede b{font-weight:800}
+.meta{font-size:13px;opacity:.85;margin-top:12px}
+/* filter bar */
+.bar{position:relative;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding-block:10px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp>span{font-size:13px;color:var(--ink2);margin-right:2px}
+button.chip{font:600 14px Manrope,system-ui,sans-serif;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.chip:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sol);outline-offset:2px}
+.range{font-size:14px;font-weight:700}
+#reset{margin-left:auto}
+.tl{padding-block:4px 10px}
+.tl svg{display:block;width:100%;height:46px}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:12px;padding-block:20px 8px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.kpi:hover{border-color:var(--ink2)}
+.kpi .l{font-size:13px;color:var(--ink2);line-height:1.3;min-height:2.6em}
+.kpi .v{font-size:28px;font-weight:800;line-height:1.1;margin-top:4px}
+.kpi .v small{font-size:14px;font-weight:600;color:var(--ink2);margin-left:3px}
+.kpi .d{font-size:13px;color:var(--ink2);margin-top:2px}
+.kpi svg{display:block;width:100%;height:28px;margin-top:6px}
+/* sections */
+section.sec{padding-block:22px 6px}
+section.sec[hidden]{display:none}
+.sech{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;border-top:2px solid var(--ink);padding-top:10px;margin-bottom:14px}
+.sech h2{font-size:24px;margin:0;line-height:1.2}
+.sech p{margin:0;color:var(--ink2);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px 16px 12px;background:var(--panel);position:relative}
+.card.flash{box-shadow:0 0 0 3px var(--sol)}
+.card h3{font-size:17px;margin:0;line-height:1.3}
+.card .mod{font-size:12px;font-weight:700;color:var(--ink2);margin:0 0 2px}
+.card .sub{font-size:13.5px;color:var(--ink2);margin:4px 0 8px}
+.card .crumbs{font-size:13px;margin:0 0 6px}
+.card .crumbs button{font:700 13px Manrope,sans-serif;background:none;border:0;color:var(--s1);cursor:pointer;padding:6px 0;text-decoration:underline}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin:4px 0 6px}
+.legend button{display:flex;align-items:center;gap:6px;font:500 13px Manrope,sans-serif;background:none;border:0;color:var(--ink);cursor:pointer;padding:4px 2px;min-height:32px}
+.legend button[aria-pressed=false]{opacity:.4}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.legend i.box{height:10px;width:10px;border-radius:2px}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.foot{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--ink2);margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
+.foot a{color:var(--ink2)}
+.foot button{font:600 12.5px Manrope,sans-serif;background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink);cursor:pointer;padding:5px 10px;min-height:32px}
+.note{font-size:12.5px;color:var(--ink2);margin:6px 0 0}
+.tbl{overflow-x:auto;margin-top:8px;max-height:260px;overflow-y:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:700;position:sticky;top:0;background:var(--panel)}
+/* svg marks */
+.ax text{fill:var(--ink2);font-size:12px;font-family:Manrope,sans-serif}
+.ax line,.ax path{stroke:var(--line)}
+.gridl line{stroke:var(--grid)}
+.zero{stroke:var(--mid);stroke-width:1}
+.xh{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3;pointer-events:none}
+.sel{fill:var(--sol);opacity:.18}
+.dlab{font-size:12px;font-weight:700;font-family:Manrope,sans-serif}
+.hl{stroke:var(--ink);stroke-width:2}
+/* tooltip */
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:0 8px 28px rgba(0,0,0,.18);max-width:320px;opacity:0;transition:opacity .08s}
+#tip .t{font-weight:700;margin-bottom:4px}
+#tip .r{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#tip .r span:first-child{display:flex;align-items:center;gap:6px;color:var(--ink2)}
+#tip .r b{font-size:14px}
+#tip .r i{width:12px;height:3px;border-radius:2px;display:inline-block}
+#tip .s{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);color:var(--ink2);font-size:12px}
+/* hbars */
+.hb{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.2em;gap:6px 10px;align-items:center;font-size:13px}
+.hb .tr{height:16px;background:var(--wash);border-radius:4px;position:relative}
+.hb .fi{position:absolute;top:0;bottom:0;left:0;border-radius:0 4px 4px 0;background:var(--s1)}
+.hb .vv{text-align:right;font-weight:700}
+.hb button{all:unset;cursor:pointer}
+/* simulator */
+.sim{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px 16px;margin:6px 0 4px}
+.sim label{font-size:13px;color:var(--ink2);display:block}
+.sim input[type=range]{width:100%;height:32px;accent-color:var(--s1)}
+.sim output{font-weight:800;font-size:16px;color:var(--ink)}
+.sim .src{font-size:12px}
+.callout{background:var(--wash);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:8px}
+.callout b{font-size:16px}
+/* RAM */
+.ram td{white-space:normal;vertical-align:top}
+.ram td:nth-child(n+2){text-align:left}
+.st{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.st.g{color:var(--good)}.st.b{color:var(--bad)}.st.n{color:var(--ink2)}
+.ram select{font:500 14px Manrope,sans-serif;min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:4px 6px}
+.road{columns:2 280px;font-size:14px;padding-left:18px}
+footer{border-top:1px solid var(--line);margin-top:28px;padding-block:20px 40px;font-size:13px;color:var(--ink2)}
+footer ul{padding-left:18px;columns:2 300px}
+@media(min-width:1100px) and (min-height:760px){.bar{position:sticky;top:0}}
+.kpi .f{font-size:11.5px;color:var(--ink2);margin-top:4px}
+@media(max-width:600px){.kpi .v{font-size:24px}.sech h2{font-size:20px}#reset{margin-left:0}}
+.guide{margin:12px 0 4px;padding:16px 18px;border-radius:14px;background:var(--wash)}
+.guide h2{font-size:18px;margin:0 0 8px}
+.steps{margin:0;padding-left:20px;display:grid;gap:6px;font-size:15px;max-width:95ch}
+.legendst{font-size:13.5px;color:var(--ink2);margin:10px 0 0;line-height:1.9}
+.st.w{color:var(--warn)}
+.diag{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:0 0 16px}
+.dg{border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:10px 12px;background:var(--panel)}
+.dg.g{border-left-color:var(--good)}.dg.w{border-left-color:var(--warn)}.dg.b{border-left-color:var(--bad)}.dg.n{border-left-color:var(--mid)}
+.dg .h{display:flex;gap:8px;align-items:baseline;font-weight:800;font-size:15px;line-height:1.3}
+.dg .h .ic{flex:none;font-size:13px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--wash)}
+.dg.g .ic{color:var(--good)}.dg.w .ic{color:var(--warn)}.dg.b .ic{color:var(--bad)}.dg.n .ic{color:var(--ink2)}
+.dg p{margin:4px 0 0;font-size:14px;color:var(--ink2);line-height:1.45}
+.read{font-size:15px;line-height:1.5;margin:10px 0 2px;padding:8px 12px;border-radius:8px;background:var(--wash)}
+.read:empty{display:none}
+.read b{font-weight:800}
+details.how{margin-top:8px;font-size:14px}
+details.how summary{cursor:pointer;font-weight:700;color:var(--s1);min-height:32px;display:flex;align-items:center}
+details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px}
+.hb .dl{font-size:12.5px;font-weight:700}
+.hb .dl.up{color:var(--good)}.hb .dl.dn{color:var(--bad)}
+.hb{grid-template-columns:minmax(0,12em) minmax(0,1fr) auto}
+.glos{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:8px 16px;margin:0 0 8px;font-size:15px;max-width:110ch}
+.glos dt{font-weight:800}.glos dd{margin:0;color:var(--ink)}
+@media(max-width:600px){.glos{grid-template-columns:1fr}.glos dd{margin-bottom:6px}}
+@media(max-width:600px){.hb{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto}.hb .dl{display:block}.hb .vv{line-height:1.2}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <p class="kick">Diagnóstico macroeconómico · Metodología FMI (Macroeconomic Diagnostics, MDSx) · Primera propuesta</p>
+    <h1 id="headline">Diagnóstico macroeconómico de Argentina</h1>
+    <p class="lede" id="lede">Cargando datos oficiales…</p>
+    <p class="meta" id="meta"></p>
+  </div>
+</header>
+
+<div class="bar" role="region" aria-label="Filtros">
+  <div class="wrap">
+    <div class="grp" id="presets"><span>Período</span></div>
+    <div class="grp" id="sectors"><span>Bloque</span></div>
+    <span class="range" id="rangeLabel"></span>
+    <button class="chip" id="reset" type="button">Restablecer filtros</button>
+  </div>
+  <div class="wrap tl"><svg id="timeline" aria-label="Línea de tiempo: arrastre para elegir el período"></svg></div>
+</div>
+
+<main class="wrap">
+  <div class="kpis" id="kpis"></div>
+
+  <section class="guide" aria-labelledby="g-h">
+    <h2 id="g-h">Cómo leer este tablero</h2>
+    <ol class="steps">
+      <li><b>Elegí el período.</b> Arrastrá sobre la línea de tiempo o sobre cualquier gráfico. Todo se actualiza a esa fecha: números, textos y gráficos.</li>
+      <li><b>Leé el diagnóstico de cada sector.</b> Cada bloque empieza con 3 a 5 conclusiones en lenguaje simple, calculadas con los datos oficiales.</li>
+      <li><b>Bajá al detalle.</b> Tocá barras para abrir su composición, abrí "¿Cómo se lee?" para entender el concepto y "Ver datos" para la tabla con la fuente.</li>
+    </ol>
+    <p class="legendst"><span class="st g">✓ Fortaleza</span> el indicador está en buena posición o mejora · <span class="st w">! A vigilar</span> zona de atención · <span class="st b">✕ Debilidad</span> empeora o está en zona de riesgo · <span class="st n">○ Contexto</span> dato sin juicio de valor</p>
+  </section>
+
+  <section class="sec" data-sector="real" id="sec-real">
+    <div class="sech"><h2>Sector real: ¿cuánto produce la economía?</h2><p>Módulos 1–3 · oferta, producto potencial y demanda agregada</p></div>
+    <div class="diag" id="dg-real"></div>
+    <div class="grid">
+      <div class="card" id="c-gap"><p class="mod">Módulo 2 · Producto potencial y brecha</p><h3>¿La economía produce por encima o por debajo de lo normal?</h3><p class="sub">Línea azul: actividad mensual (EMAE). Línea naranja: su tendencia, lo que podría producir "en velocidad crucero". Las barras muestran la distancia entre ambas.</p><div class="legend" id="lg-gap"></div><div class="chart" id="ch-gap"></div><div class="chart" id="ch-gap2"></div><p class="read" id="rd-gap"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Brecha positiva</b> (barras azules): la economía va "recalentada", con riesgo de más inflación. <b>Brecha negativa</b> (rojas): hay capacidad ociosa, como máquinas y trabajadores sin usar. La tendencia se calcula con el filtro Hodrick-Prescott, una técnica estándar del curso del FMI; sus últimos meses se corrigen cuando llegan datos nuevos.</p></details>
+        <p class="note" id="nt-gap"></p><div class="foot" id="ft-gap"></div></div>
+      <div class="card" id="c-contrib"><p class="mod">Módulo 3 · Demanda agregada</p><h3 id="h-contrib">¿Qué empuja o frena el crecimiento?</h3><p class="crumbs" id="cr-contrib"></p><p class="sub" id="sb-contrib">Puntos porcentuales. Toque un segmento de <b>Inversión</b> para abrir su composición.</p><div class="legend" id="lg-contrib"></div><div class="chart" id="ch-contrib"></div><p class="read" id="rd-contrib"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Cada barra reparte el crecimiento del PIB (el punto negro) entre sus motores: consumo de las familias, consumo del Estado, inversión y exportaciones. Las importaciones restan porque son producción de otros países. Un bloque por encima de cero suma crecimiento; por debajo, lo resta.</p></details>
+        <div class="foot" id="ft-contrib"></div></div>
+      <div class="card" id="c-inv"><p class="mod">Módulo 1 · Oferta y productividad</p><h3>¿Se invierte lo suficiente para crecer?</h3><p class="sub">Arriba: qué parte del PIB se destina a inversión (máquinas, construcción). Abajo: el crecimiento "de tendencia" de la economía.</p><div class="legend" id="lg-inv"></div><div class="chart" id="ch-inv"></div><div class="chart" id="ch-inv2"></div><p class="read" id="rd-inv"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>La capacidad de producir depende del capital (máquinas, edificios), del trabajo y de la productividad. Más inversión hoy significa más capacidad mañana. Una tasa de inversión baja limita cuánto puede crecer la economía sin generar inflación.</p></details>
+        <div class="foot" id="ft-inv"></div></div>
+    </div>
+  </section>
+
+  <section class="sec" data-sector="social" id="sec-social">
+    <div class="sech"><h2>Empleo, salarios y pobreza: ¿cómo le va a la gente?</h2><p>Módulo 1 · mercado de trabajo e ingresos de los hogares</p></div>
+    <div class="diag" id="dg-social"></div>
+    <div class="grid">
+      <div class="card" id="c-desocup"><p class="mod">Módulo 1 · Mercado de trabajo</p><h3>¿Cuánta gente busca trabajo y no lo encuentra?</h3><p class="sub">Tasas trimestrales, % de las personas que trabajan o buscan trabajo (31 ciudades grandes).</p><div class="legend" id="lg-desocup"></div><div class="chart" id="ch-desocup"></div><p class="read" id="rd-desocup"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Desocupación</b>: personas que buscan trabajo y no lo consiguen. <b>Subocupación</b>: personas que trabajan menos de 35 horas por semana y querrían trabajar más. Juntas muestran cuánta capacidad de trabajo queda sin usar. El primer trimestre de cada año suele tener más desocupación por razones estacionales.</p></details>
+        <div class="foot" id="ft-desocup"></div></div>
+      <div class="card" id="c-sal"><p class="mod">Módulo 1 · Ingresos</p><h3>¿Los sueldos le ganan a la inflación?</h3><p class="sub">Salario real: cuánto se puede comprar con el sueldo. Índice, promedio de 2017 = 100. La línea gris marca el nivel de 2017.</p><div class="legend" id="lg-sal"></div><div class="chart" id="ch-sal"></div><p class="read" id="rd-sal"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Se divide el índice de salarios del INDEC por el índice de precios. Si la línea <b>sube</b>, los sueldos aumentan más que los precios y el poder de compra mejora. Por debajo de 100, el sueldo compra menos que en 2017. Los <b>no registrados</b> ("en negro") se informan con 5 meses de atraso.</p></details>
+        <p class="note" id="nt-sal"></p><div class="foot" id="ft-sal"></div></div>
+      <div class="card" id="c-sipa"><p class="mod">Módulo 1 · Mercado de trabajo</p><h3>¿Crece el empleo formal?</h3><p class="sub">Asalariados registrados del sector privado, miles de personas (sin estacionalidad). Abajo: cambio en 12 meses por tipo de trabajo.</p><div class="chart" id="ch-sipa"></div><div id="ch-sipa2"></div><p class="read" id="rd-sipa"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Son los trabajadores con aportes a la seguridad social (SIPA). El empleo asalariado privado es el indicador más usado del empleo de calidad. Si cae mientras crece el monotributo, suele indicar que el trabajo se vuelve más precario.</p></details>
+        <div class="foot" id="ft-sipa"></div></div>
+      <div class="card" id="c-pob"><p class="mod">Módulo 1 · Bienestar</p><h3>¿Cuántas personas son pobres?</h3><p class="sub">% de personas en hogares cuyos ingresos no alcanzan la canasta básica total. Dato por semestre (31 ciudades grandes).</p><div class="chart" id="ch-pob"></div><p class="read" id="rd-pob"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Un hogar es pobre si sus ingresos no alcanzan para comprar la <b>canasta básica total</b> (alimentos, ropa, transporte, salud, educación). La pobreza depende de dos cosas: los ingresos, que siguen al empleo y a los salarios, y el precio de la canasta, que sigue a la inflación.</p></details>
+        <p class="note" id="nt-pob"></p><div class="foot" id="ft-pob"></div></div>
+    </div>
+  </section>
+
+  <section class="sec" data-sector="precios" id="sec-precios">
+    <div class="sech"><h2>Precios, moneda y crédito: ¿está bajo control la inflación?</h2><p>Módulos 4–6</p></div>
+    <div class="diag" id="dg-precios"></div>
+    <div class="grid">
+      <div class="card" id="c-inf"><p class="mod">Módulo 4 · Inflación</p><h3>¿Cuánto suben los precios en un año?</h3><p class="sub">Variación interanual, %. La línea punteada es lo que los analistas esperan para los próximos 12 meses (encuesta REM del BCRA).</p><div class="legend" id="lg-inf"></div><div class="chart" id="ch-inf"></div><p class="read" id="rd-inf"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Núcleo</b>: excluye precios estacionales (frutas, ropa) y regulados; muestra la inflación "de fondo". <b>Regulados</b>: tarifas y precios que fija o autoriza el Estado (luz, gas, transporte). Si las expectativas quedan por debajo de la inflación actual, el mercado espera que siga bajando.</p></details>
+        <div class="foot" id="ft-inf"></div></div>
+      <div class="card" id="c-infm"><p class="mod">Módulo 4 · Inflación</p><h3>Inflación mes a mes</h3><p class="sub">Variación mensual del IPC nacional, %. Es la señal más rápida de cambio de tendencia.</p><div class="chart" id="ch-infm"></div><p class="read" id="rd-infm"></p><div class="foot" id="ft-infm"></div></div>
+      <div class="card" id="c-rate"><p class="mod">Módulo 5 · Política monetaria</p><h3>¿El dinero es caro o barato?</h3><p class="sub">Tasas de interés en pesos y la <b>tasa real</b>: lo que rinde un plazo fijo después de descontar la inflación esperada.</p><div class="legend" id="lg-rate"></div><div class="chart" id="ch-rate"></div><p class="read" id="rd-rate"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Con <b>tasa real positiva</b> conviene ahorrar en pesos y se enfría la demanda: la política es contractiva. Con <b>tasa real negativa</b> el ahorro en pesos pierde contra la inflación: la política es expansiva. La tasa de política del BCRA dejó de publicarse en la API en julio de 2025; por eso se usa la TAMAR, una tasa de mercado.</p></details>
+        <div class="foot" id="ft-rate"></div></div>
+      <div class="card" id="c-fx"><p class="mod">Módulo 5 · Régimen cambiario</p><h3>¿Dónde está el dólar dentro de la banda?</h3><p class="sub">Dólar mayorista oficial (A3500) y los límites del régimen de bandas: el BCRA interviene si el precio toca un límite.</p><div class="legend" id="lg-fx"></div><div class="chart" id="ch-fx"></div><p class="read" id="rd-fx"></p><div class="foot" id="ft-fx"></div></div>
+      <div class="card" id="c-agg"><p class="mod">Módulos 5–6 · Dinero y crédito</p><h3>¿Crece el crédito a familias y empresas?</h3><p class="sub">Variación real interanual, %, es decir, descontando la inflación.</p><div class="legend" id="lg-agg"></div><div class="chart" id="ch-agg"></div><p class="read" id="rd-agg"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>El crédito real creciendo indica que los bancos prestan más para consumo e inversión. Si crece muy rápido frente a los depósitos, el curso lo trata como posible fuente de riesgo financiero (módulo 6). La <b>base monetaria</b> es el dinero que emite el BCRA; el <b>M2 privado</b> suma efectivo y cuentas a la vista.</p></details>
+        <div class="foot" id="ft-agg"></div></div>
+    </div>
+  </section>
+
+  <section class="sec" data-sector="fiscal" id="sec-fiscal">
+    <div class="sech"><h2>Sector público: ¿las cuentas del Estado cierran?</h2><p>Módulos 7–8 · política fiscal y sostenibilidad de la deuda</p></div>
+    <div class="diag" id="dg-fiscal"></div>
+    <div class="grid">
+      <div class="card" id="c-fis"><p class="mod">Módulo 7 · Política fiscal</p><h3 id="h-fis">¿El Estado gasta más o menos de lo que recauda?</h3><p class="crumbs" id="cr-fis"></p><p class="sub" id="sb-fis">% del PIB, año por año. Toque un año para ver de dónde salen los ingresos y en qué se gasta; el año elegido filtra todo el tablero.</p><div class="legend" id="lg-fis"></div><div class="chart" id="ch-fis"></div><div id="dd-fis"></div><p class="read" id="rd-fis"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Resultado primario</b>: ingresos menos gastos, sin contar los intereses de la deuda; muestra si la gestión corriente "cierra". <b>Resultado financiero</b>: lo mismo pero restando los intereses; si es negativo, el Estado tiene que endeudarse o emitir. El <b>impulso fiscal</b> (en el tooltip) indica si la política fiscal agregó demanda (positivo) o la quitó (negativo) respecto del año anterior.</p></details>
+        <div class="foot" id="ft-fis"></div></div>
+      <div class="card" id="c-ytd"><p class="mod">Módulo 7 · Política fiscal</p><h3 id="h-ytd">¿Cómo viene este año frente al anterior?</h3><p class="sub" id="sb-ytd"></p><div class="seg" role="group" aria-label="Ver ingresos o gastos" id="sw-ytd"></div><div id="ch-ytd"></div><p class="read" id="rd-ytd"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Compara los mismos meses de los dos años en pesos de igual poder de compra (ajustados por inflación). La barra muestra el monto del año actual; el número de la derecha, cuánto creció o cayó en términos reales.</p></details>
+        <div class="foot" id="ft-ytd"></div></div>
+      <div class="card" id="c-comp"><p class="mod">Módulo 7 · Política fiscal</p><h3>¿De dónde salen los recursos y adónde van?</h3><p class="sub">Composición de ingresos o de gasto primario, % del PIB por año. Toque un año para filtrar el tablero.</p><div class="seg" role="group" aria-label="Ver ingresos o gastos" id="sw-comp"></div><div class="legend" id="lg-comp"></div><div class="chart" id="ch-comp"></div><p class="read" id="rd-comp"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Cada barra es el total del año como porcentaje de todo lo que produce el país (PIB), y cada color, un rubro. Sirve para ver qué rubros explican un ajuste o una expansión. Las jubilaciones son el gasto más grande del Estado nacional.</p></details>
+        <div class="foot" id="ft-comp"></div></div>
+      <div class="card" id="c-rec"><p class="mod">Módulo 7 · Ingresos tributarios</p><h3>¿Crece la recaudación de ARCA?</h3><p class="sub">Variación real interanual, %, por organismo: DGI (impuestos internos), DGA (aduana) y seguridad social.</p><div class="legend" id="lg-rec"></div><div class="chart" id="ch-rec"></div><p class="read" id="rd-rec"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Por encima de cero, el Estado recauda más que hace un año después de descontar la inflación. La recaudación acompaña a la actividad: cuando la economía crece, se cobra más IVA y más Ganancias. La DGA depende de los derechos de exportación e importación.</p></details>
+        <div class="foot" id="ft-rec"></div></div>
+      <div class="card" id="c-roll"><p class="mod">Módulo 7 · Política fiscal</p><h3>Ingresos y gasto de los últimos 12 meses</h3><p class="sub" id="sb-roll">Billones de pesos constantes.</p><div class="legend" id="lg-roll"></div><div class="chart" id="ch-roll"></div><p class="read" id="rd-roll"></p><div class="foot" id="ft-roll"></div></div>
+      <div class="card" id="c-debt"><p class="mod">Módulo 8 · Sostenibilidad fiscal</p><h3>¿Cuánto debe el Estado y qué tan pesada es esa deuda?</h3><p class="sub"><label for="debtSel">Indicador </label><select id="debtSel" class="chip"></select></p><div class="chart" id="ch-debt"></div><p class="read" id="rd-debt"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>La deuda se mide contra el PIB porque lo que importa es su tamaño frente a la capacidad de pago del país. El FMI revisa con más detalle a los países emergentes con deuda pública mayor al 70% del PIB (marco de sostenibilidad de deuda, MAC DSA). La <b>vida promedio</b> indica en cuántos años, en promedio, hay que devolverla: más larga es más cómoda.</p></details>
+        <p class="note" id="nt-debt"></p><div class="foot" id="ft-debt"></div></div>
+      <div class="card" id="c-debtby"><p class="mod">Módulo 8 · Composición de la deuda</p><h3>¿A quién le debe el Estado?</h3><p class="sub"><label for="dbSel">Saldo al </label><select id="dbSel" class="chip"></select> · miles de millones de US$</p><div id="ch-debtby"></div><p class="read" id="rd-debtby"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Bonos</b> y <b>letras</b>: títulos que compran inversores; las letras son de corto plazo. <b>FMI y otros organismos</b> (BID, Banco Mundial, CAF): préstamos oficiales, en general más baratos y largos, pero con condiciones. <b>Adelantos del BCRA</b>: financiamiento del Banco Central al Tesoro.</p></details>
+        <div class="foot" id="ft-debtby"></div></div>
+      <div class="card" id="c-debtcur"><p class="mod">Módulo 8 · Riesgo de moneda</p><h3>¿En qué moneda está la deuda?</h3><p class="sub">Deuda bruta de la Administración Central por moneda, miles de millones de US$.</p><div id="ch-debtcur"></div><p class="read" id="rd-debtcur"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>La deuda en <b>moneda extranjera</b> se encarece cuando el peso se deprecia: si el dólar sube, la deuda medida en pesos o contra el PIB salta. Los <b>DEG</b> son la unidad de cuenta del FMI. La deuda <b>CER</b> está en pesos pero se ajusta por inflación.</p></details>
+        <div class="foot" id="ft-debtcur"></div></div>
+      <div class="card" id="c-mat"><p class="mod">Módulo 8 · Necesidades de financiamiento</p><h3>¿Cuándo hay que pagar?</h3><p class="sub" id="sb-mat">Vencimientos de capital e intereses por año, miles de millones de US$.</p><div class="legend" id="lg-mat"></div><div class="chart" id="ch-mat"></div><p class="read" id="rd-mat"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Muestra el calendario de pagos de la deuda vigente. Los años con barras altas exigen <b>refinanciar</b> (emitir deuda nueva para pagar la vieja) o tener recursos ahorrados. Incluye deuda en pesos, que en general se renueva en el mercado local.</p></details>
+        <div class="foot" id="ft-mat"></div></div>
+      <div class="card" id="c-sim"><p class="mod">Módulo 8 · Dinámica de la deuda</p><h3>Simulador: ¿qué pasa con la deuda en 10 años?</h3><p class="sub">La deuda sube con la tasa de interés (r), baja con el crecimiento (g) y baja con el superávit primario (sp): d<sub>t+1</sub> = d<sub>t</sub>·(1+r)/(1+g) − sp. Empieza con valores de los datos; mové los supuestos o probá un escenario.</p>
+        <div class="seg" role="group" aria-label="Escenarios" id="sw-sim"></div>
+        <div class="sim">
+          <div><label for="simR">Tasa de interés real efectiva, r <output id="oR"></output></label><input id="simR" type="range" min="-5" max="15" step="0.1"><div class="src" id="sR"></div></div>
+          <div><label for="simG">Crecimiento real, g <output id="oG"></output></label><input id="simG" type="range" min="-5" max="8" step="0.1"><div class="src" id="sG"></div></div>
+          <div><label for="simP">Superávit primario, sp (% PIB) <output id="oP"></output></label><input id="simP" type="range" min="-5" max="5" step="0.1"><div class="src" id="sP"></div></div>
+        </div>
+        <div class="chart" id="ch-sim"></div><div class="callout" id="simOut"></div><div class="foot" id="ft-sim"></div></div>
+    </div>
+  </section>
+
+  <section class="sec" data-sector="externo" id="sec-externo">
+    <div class="sech"><h2>Sector externo: ¿le alcanzan los dólares al país?</h2><p>Módulos 9–11 · posición externa, tipo de cambio real y vulnerabilidad externa</p></div>
+    <div class="diag" id="dg-externo"></div>
+    <div class="grid">
+      <div class="card" id="c-ccpib"><p class="mod">Módulo 9 · Posición externa</p><h3>¿Entran más dólares de los que salen por comercio y rentas?</h3><p class="sub">Cuenta corriente anual, % del PIB.</p><div class="chart" id="ch-ccpib"></div><p class="read" id="rd-ccpib"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>La <b>cuenta corriente</b> suma todo lo que el país vende y compra al exterior (bienes y servicios) más las rentas (intereses, utilidades) y transferencias. Un <b>déficit</b> significa que el país gasta más dólares de los que genera y debe cubrirlos con inversiones, deuda o reservas. Para una economía con poco acceso al crédito, déficits persistentes son una señal de vulnerabilidad.</p></details>
+        <div class="foot" id="ft-ccpib"></div></div>
+      <div class="card" id="c-bop"><p class="mod">Módulo 9 · Posición externa</p><h3 id="h-bop">Cuenta corriente por componente</h3><p class="crumbs" id="cr-bop"></p><p class="sub" id="sb-bop">US$ millones por trimestre. Toque una barra para ver cómo se financió ese trimestre (cuenta financiera).</p><div class="legend" id="lg-bop"></div><div class="chart" id="ch-bop"></div><p class="read" id="rd-bop"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Bienes</b>: exportaciones menos importaciones de mercancías. <b>Servicios</b>: turismo, fletes, servicios profesionales. <b>Ingreso primario</b>: intereses de deuda y utilidades que se giran al exterior (suele ser negativo en Argentina). <b>Ingreso secundario</b>: remesas y transferencias.</p></details>
+        <div class="foot" id="ft-bop"></div></div>
+      <div class="card" id="c-xcomp"><p class="mod">Módulo 9 · Comercio de bienes</p><h3>¿Qué vende y qué compra Argentina?</h3><p class="sub">Millones de US$ por año; la última barra son los últimos 12 meses.</p><div class="seg" role="group" aria-label="Ver exportaciones o importaciones" id="sw-xcomp"></div><div class="legend" id="lg-xcomp"></div><div class="chart" id="ch-xcomp"></div><p class="read" id="rd-xcomp"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Exportaciones por grandes rubros: <b>primarios</b> (granos, minerales), <b>MOA</b> (alimentos procesados como harina y aceite de soja), <b>MOI</b> (autos, químicos, maquinaria) y <b>energía</b> (petróleo y gas, con Vaca Muerta). Importaciones según su uso: los <b>bienes intermedios</b> y las <b>piezas</b> son insumos para producir, así que crecen cuando la actividad se recupera.</p></details>
+        <div class="foot" id="ft-xcomp"></div></div>
+      <div class="card" id="c-dest"><p class="mod">Módulo 9 · Comercio de bienes</p><h3>¿A dónde vende Argentina?</h3><p class="sub" id="sb-dest">Exportaciones de los últimos 12 meses por destino.</p><div id="ch-dest"></div><p class="read" id="rd-dest"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Depender mucho de pocos compradores expone al país a lo que les pase a ellos. Por ejemplo, una recesión en Brasil golpea a la industria automotriz argentina. El número a la derecha es la variación contra los 12 meses anteriores.</p></details>
+        <div class="foot" id="ft-dest"></div></div>
+      <div class="card" id="c-trade"><p class="mod">Módulo 9 · Comercio de bienes</p><h3>Exportaciones, importaciones y saldo, mes a mes</h3><p class="sub">US$ millones por mes (Intercambio Comercial Argentino).</p><div class="legend" id="lg-trade"></div><div class="chart" id="ch-trade"></div><div class="chart" id="ch-trade2"></div><p class="read" id="rd-trade"></p><div class="foot" id="ft-trade"></div></div>
+      <div class="card" id="c-tcr"><p class="mod">Módulo 10 · Tipo de cambio real</p><h3>¿Argentina está cara o barata frente al mundo?</h3><p class="sub">Tipo de cambio real (índice, 17-12-2015 = 100). Activá o desactivá países en la leyenda.</p><div class="legend" id="lg-tcr"></div><div class="chart" id="ch-tcr"></div><p class="read" id="rd-tcr"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Compara el dólar con la inflación de Argentina y la de sus socios. Cuando el índice <b>sube</b>, Argentina se abarata en dólares: ayuda a exportar y encarece importar y viajar. Cuando <b>baja</b>, el país se encarece en dólares (apreciación real). Al curso le interesa si el nivel es sostenible sin perder reservas.</p></details>
+        <div class="foot" id="ft-tcr"></div></div>
+      <div class="card" id="c-res"><p class="mod">Módulo 11 · Vulnerabilidad externa</p><h3>Reservas internacionales del BCRA</h3><p class="sub">Reservas brutas en US$ millones, fin de mes.</p><div class="chart" id="ch-res"></div><p class="read" id="rd-res"></p><p class="note" id="nt-res"></p><div class="foot" id="ft-res"></div></div>
+      <div class="card" id="c-resnet"><p class="mod">Módulo 11 · Vulnerabilidad externa</p><h3>¿Cuántas de esas reservas son realmente del BCRA?</h3><p class="sub">US$ millones, fin de mes. Parte de las reservas brutas son dólares que los bancos depositan en el BCRA (encajes) o que el Tesoro tiene ahí: no se pueden usar libremente.</p><div class="legend" id="lg-resnet"></div><div class="chart" id="ch-resnet"></div><p class="read" id="rd-resnet"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p><b>Reservas brutas</b>: todo lo que figura en el balance del BCRA. <b>Menos encajes</b>: resta los dólares de los ahorristas que los bancos mantienen en el BCRA. <b>Menos depósitos del Tesoro</b>: resta además los dólares del Gobierno guardados en el BCRA (dato disponible desde 2024). Las <b>reservas netas</b> que usa el programa con el FMI descuentan también el swap con China, préstamos de corto plazo y otros pasivos que la API del BCRA no publica: por eso el número real es todavía menor que la línea más baja.</p></details>
+        <p class="note" id="nt-resnet"></p><div class="foot" id="ft-resnet"></div></div>
+      <div class="card" id="c-cov"><p class="mod">Módulo 11 · Vulnerabilidad externa</p><h3>¿Alcanzan las reservas?</h3><p class="sub">Cuántos meses de importaciones se podrían pagar con las reservas brutas. La línea gris marca la referencia tradicional de 3 meses.</p><div class="chart" id="ch-cov"></div><p class="read" id="rd-cov"></p>
+        <details class="how"><summary>¿Cómo se lee?</summary><p>Es la medida más simple de "colchón" externo. El FMI usa además indicadores más completos (la métrica ARA, que suma deuda de corto plazo, depósitos y exportaciones). Las reservas <b>brutas</b> incluyen fondos que no son de libre disponibilidad, como encajes de depósitos en dólares y swaps, así que las netas son menores.</p></details>
+        <div class="foot" id="ft-cov"></div></div>
+      <div class="card" id="c-compras"><p class="mod">Módulo 11 · Vulnerabilidad externa</p><h3>¿El BCRA compra dólares?</h3><p class="sub">Compras de divisas del BCRA en el mercado, US$ millones por mes.</p><div class="chart" id="ch-compras"></div><p class="read" id="rd-compras"></p><div class="foot" id="ft-compras"></div></div>
+    </div>
+  </section>
+
+  <section class="sec" data-sector="riesgos" id="sec-riesgos">
+    <div class="sech"><h2>Riesgos y vulnerabilidades</h2><p>Módulo 12 · Matriz de Evaluación de Riesgos (RAM)</p></div>
+    <div class="card" id="c-ram"><h3>Evidencia por sector y matriz de riesgos</h3><p class="sub">Para cada indicador: el último valor, cómo estaba hace un año y si mejoró o empeoró. La <b>probabilidad</b> y el <b>impacto</b> de cada riesgo los califica el equipo de análisis, como pide la RAM del FMI.</p>
+      <div class="tbl" style="max-height:none"><table class="ram" id="ram"><thead><tr><th>Sector</th><th>Indicador</th><th>Último</th><th>Hace 1 año</th><th>Dirección</th><th>Probabilidad</th><th>Impacto</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">"Mejora/empeora" sigue la convención del curso (por ejemplo, menos inflación o más reservas = mejora). Las calificaciones se guardan solo en este navegador.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="sec-glos">
+    <div class="sech"><h2>Glosario y criterios</h2><p>Los términos del tablero, en una línea</p></div>
+    <dl class="glos">
+      <dt>Desocupación</dt><dd>Porcentaje de las personas que buscan trabajo y no lo consiguen.</dd>
+      <dt>Subocupación</dt><dd>Personas que trabajan menos de 35 horas por semana y querrían trabajar más.</dd>
+      <dt>Empleo registrado</dt><dd>Trabajadores con aportes a la seguridad social ("en blanco"), según el SIPA.</dd>
+      <dt>Salario real</dt><dd>El sueldo corregido por la inflación: cuántas cosas se pueden comprar con él.</dd>
+      <dt>Línea de pobreza</dt><dd>Ingreso que necesita un hogar para comprar la canasta básica total.</dd>
+      <dt>Reservas netas</dt><dd>Reservas brutas menos los dólares que el BCRA debe devolver en el corto plazo.</dd>
+      <dt>PIB</dt><dd>Todo lo que produce un país en un período, medido en pesos.</dd>
+      <dt>Brecha de producto</dt><dd>Diferencia entre lo que la economía produce y lo que podría producir sin recalentarse.</dd>
+      <dt>Inflación núcleo</dt><dd>Suba de precios sin los productos estacionales ni las tarifas reguladas. Muestra la tendencia de fondo.</dd>
+      <dt>Tasa real</dt><dd>Tasa de interés menos la inflación esperada: lo que realmente rinde o cuesta el dinero.</dd>
+      <dt>Resultado primario</dt><dd>Ingresos del Estado menos sus gastos, sin contar los intereses de la deuda.</dd>
+      <dt>Resultado financiero</dt><dd>El resultado primario menos los intereses. Si es negativo, el Estado necesita endeudarse o emitir.</dd>
+      <dt>Impulso fiscal</dt><dd>Cuánto cambia el resultado primario de un año a otro. Negativo: el Estado retira demanda (ajuste).</dd>
+      <dt>CER</dt><dd>Índice que actualiza deudas en pesos según la inflación pasada.</dd>
+      <dt>DEG</dt><dd>Derechos Especiales de Giro: la moneda de cuenta del FMI.</dd>
+      <dt>Cuenta corriente</dt><dd>Dólares que entran por exportaciones y rentas menos los que salen por importaciones, intereses y utilidades.</dd>
+      <dt>Cuenta financiera</dt><dd>Cómo se financia la cuenta corriente: inversiones, préstamos y variación de reservas.</dd>
+      <dt>Tipo de cambio real (ITCRM)</dt><dd>El precio del dólar corregido por la inflación de Argentina y de sus socios. Sube: el país se abarata.</dd>
+      <dt>Reservas brutas</dt><dd>Dólares, oro y otros activos externos del BCRA, incluidos los que no son de libre disponibilidad.</dd>
+    </dl>
+    <details class="how"><summary>¿Cómo se eligen las etiquetas Fortaleza / A vigilar / Debilidad?</summary>
+      <p>Con reglas simples y fijas sobre los datos, no con opiniones: crecimiento del PIB positivo o negativo; brecha de producto dentro o fuera de ±1%; inflación que baja o sube frente a un año antes (con un dígito como meta); expectativas por debajo de la inflación actual; crédito real creciendo; resultado primario y financiero positivos; deuda sobre o bajo 70% del PIB (umbral del marco del FMI para emergentes, 2013); más o menos de la mitad de la deuda en moneda extranjera; cuenta corriente y saldo comercial positivos; reservas que suben o bajan en un año; desocupación, salario real y pobreza que mejoran o empeoran frente a un año antes; deuda en moneda extranjera mayor o menor que las reservas; tipo de cambio real frente a su promedio desde 2016. "Contexto" marca datos que describen la situación sin ser buenos o malos por sí mismos.</p></details>
+  </section>
+
+  <section class="sec" id="sec-next">
+    <div class="sech"><h2>Próximos pasos</h2><p>Qué falta para la versión en línea</p></div>
+    <ul class="road">
+      <li>Módulo 1 completo: contabilidad del crecimiento (PTF, capital y empleo) con EPH y stock de capital.</li>
+      <li>Módulo 2: comparar HP con función de producción y filtro de Kalman.</li>
+      <li>Módulo 4: curva de Phillips y traspaso del tipo de cambio a precios.</li>
+      <li>Módulo 5: regla de Taylor e índice de condiciones monetarias.</li>
+      <li>Módulo 6: indicadores de solidez financiera (BCRA, Informe de Entidades Financieras).</li>
+      <li>Módulo 7: resultado ajustado por el ciclo y multiplicadores fiscales.</li>
+      <li>Módulo 8: análisis de sostenibilidad con escenarios de estrés probabilísticos (fan chart).</li>
+      <li>Módulo 11: deuda externa total (INDEC), métrica ARA del FMI y reservas netas.</li>
+      <li>Actualización automática diaria: ejecutar <code>build_data.py</code> en un servidor y publicar.</li>
+    </ul>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p><b>Elaboración independiente.</b> Este tablero no es una publicación oficial del FMI, el BCRA, el INDEC, ARCA ni el Ministerio de Economía; usa sus datos públicos y la metodología del curso de Diagnóstico Macroeconómico del FMI como guía.</p>
+  <p><b>Fuentes oficiales.</b> Todos los datos se descargan de organismos oficiales mediante <code>build_data.py</code>; cada gráfico cita su fuente, enlace y fecha del último dato. Los cálculos propios (variaciones, deflactación, contribuciones, filtro HP, ratios sobre PIB, impulso fiscal) están indicados en cada caso.</p>
+  <ul>
+    <li><a href="https://www.bcra.gob.ar/Catalogo/apis.asp">BCRA – API de Estadísticas v4</a> y planilla ITCRM</li>
+    <li><a href="https://datos.gob.ar/series">INDEC y Ministerio de Economía – API de Series de Tiempo (datos.gob.ar)</a></li>
+    <li><a href="https://www.argentina.gob.ar/economia/finanzas/datos-trimestrales-de-la-deuda">Secretaría de Finanzas – Datos trimestrales de la deuda</a></li>
+    <li><a href="https://www.afip.gob.ar/institucional/estudios/recaudacion/">ARCA – Recaudación tributaria</a></li>
+  </ul>
+  <p id="gen"></p>
+</div></footer>
+
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
