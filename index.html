@@ -96,6 +96,10 @@ th{font-weight:700;position:sticky;top:0;background:var(--panel)}
 .dlab{font-size:12px;font-weight:700;font-family:Manrope,sans-serif}
 .hl{stroke:var(--ink);stroke-width:2}
 /* tooltip */
+#totop{position:fixed;z-index:40;right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--bg);font:700 14px Manrope,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.22);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+#totop.on{opacity:1;transform:none;pointer-events:auto}
+#totop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:600px){#totop{padding:0 14px}}
 #tip{position:fixed;z-index:50;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:0 8px 28px rgba(0,0,0,.18);max-width:320px;opacity:0;transition:opacity .08s}
 #tip .t{font-weight:700;margin-bottom:4px}
 #tip .r{display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -386,6 +390,7 @@ details.how p{margin:4px 0 0;color:var(--ink);line-height:1.5;max-width:75ch}
 
 <div id="tip" role="status" aria-live="polite"></div>
 
+<button id="totop" type="button" aria-label="Volver a los filtros" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Filtros</button>
 <script src="data.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="app.js"></script>

@@ -1018,6 +1018,16 @@ function renderAll() {
   });
   mq.addEventListener("change", paint); paint();
 }
+// Botón flotante: aparece al bajar y vuelve a la barra de filtros.
+{
+  const btn = document.getElementById("totop"), bar = document.querySelector(".bar"), hd = document.querySelector("header");
+  const upd = () => { const on = scrollY > hd.offsetHeight + bar.offsetHeight + 300; btn.classList.toggle("on", on); btn.tabIndex = on ? 0 : -1; };
+  addEventListener("scroll", upd, {passive: true}); upd();
+  btn.onclick = () => {
+    scrollTo({top: hd.offsetHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    const a = document.querySelector('#sectors button[aria-pressed="true"]'); if (a) a.focus({preventScroll: true});
+  };
+}
 headline();
 { const h = location.hash.slice(1); if (SECTORS.some(([k]) => k === h)) st.sector = h; }
 document.querySelectorAll("section.sec[data-sector]").forEach(x => { x.hidden = !(st.sector === "all" || x.dataset.sector === st.sector); });
