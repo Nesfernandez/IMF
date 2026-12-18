@@ -624,6 +624,97 @@ add("pobreza", "Personas bajo la línea de pobreza", "% de las personas", "S", S
     [(x["indice_tiempo"], fnum(x["poblacion_pobre_pct_total_continua"]) * 100) for x in pob if fnum(x["poblacion_pobre_pct_total_continua"]) is not None and x["indice_tiempo"] >= "2016-01-01"],
     "social", nd=1, note="Dato semestral: enero-junio o julio-diciembre. Se toma el archivo CSV del INDEC; la fecha indica el inicio del semestre.")
 
+# ---------------------------------------------------------------- Módulo 11: deuda externa total (INDEC) y métrica ARA del FMI
+import xml.etree.ElementTree as ET
+p = get("https://www.indec.gob.ar/ftp/cuadros/economia/EXD.XML", "exd.xml")
+EXD = {}
+for se in ET.parse(p).iter():
+    if se.tag.endswith("Series"):
+        a = se.attrib
+        k = (a["REF_SECTOR"], a["FUNCTIONAL_CAT"], a["INSTR_ASSET"], a["MATURITY"])
+        EXD[k] = {o.attrib["TIME_PERIOD"]: float(o.attrib["OBS_VALUE"]) for o in se if o.tag.endswith("Obs") and o.attrib.get("OBS_VALUE")}
+qd = lambda t: f"{t[:4]}-{(int(t[-1]) - 1) * 3 + 1:02d}-01"
+ext_q = sorted(EXD[("S1", "_T", "F", "_Z")])
+EXT_SECT = [("gob", "Gobierno", [("S13", "TXD", "F", "_Z")]), ("bcra", "Banco Central", [("S121", "TXD", "F", "_Z")]),
+            ("bancos", "Bancos", [("S122", "TXD", "F", "_Z")]), ("emp", "Empresas y otras financieras", [("S1Z", "TXD", "F", "_Z")]),
+            ("grupo", "Deuda con empresas del mismo grupo (inversión directa)", [("S11", "D", "FL", "L")])]
+ext_rows = []
+for t in ext_q:
+    row = {"d": qd(t), "tot": round(EXD[("S1", "_T", "F", "_Z")][t] / 1000, 2)}
+    for k, _, keys in EXT_SECT:
+        row[k] = round(sum(EXD[x].get(t, 0) for x in keys) / 1000, 2)
+    ext_rows.append(row)
+chk_ext = max(abs(r["tot"] - sum(r[k] for k, _, _ in EXT_SECT)) for r in ext_rows)
+print("control deuda externa por sector (máx. diferencia, miles de M US$):", round(chk_ext, 2))
+std = {t: sum(v.get(t, 0) for k, v in EXD.items() if k[1] == "TXD" and k[3] == "S" and k[0] != "S1Z") for t in ext_q}
+std_port = {t: sum(v.get(t, 0) for k, v in EXD.items() if k[1] == "P" and k[3] == "S" and k[0] != "S1Z") for t in ext_q}
+# Pasivos de inversión de cartera (PII, INDEC) para "otros pasivos" del ARA
+p = get(SERIES_API + "?ids=144.2_PVOSINLESC_0_T_38&limit=1000&format=csv", "pii_cartera.csv")
+port_liab = {x["indice_tiempo"]: fnum(x["pasivos_inversion_cartera_trimestrales"]) for x in read_csv(p)}
+# Exportaciones de bienes y servicios (balanza de pagos, suma de 4 trimestres)
+xq = [(x["indice_tiempo"], fnum(x["cuenta_corrientes_bienes_servicios_bienes_exportaciones_fob"]), fnum(x["cuenta_corriente_bienes_servicios_ingresos_servicios"])) for x in bop]
+x4 = {xq[i][0]: sum(a + b for _, a, b in xq[i - 3:i + 1]) for i in range(3, len(xq)) if all(a is not None and b is not None for _, a, b in xq[i - 3:i + 1])}
+# Agregado monetario amplio (M3 en pesos y dólares, BCRA var. 1623, miles de $) y reservas al cierre del trimestre
+m3 = monthly(bcra(1623), "last")
+m3m = dict(m3)
+resm = dict(monthly(res, "last"))
+tcmm = dict(monthly(a3500))
+def qend(d):
+    y, m = int(d[:4]), int(d[5:7]) + 2
+    return f"{y}-{m:02d}-01"
+ara = []
+for t in ext_q:
+    d = qd(t); e = qend(d)
+    if d not in x4 or d not in port_liab or e not in m3m or e not in resm or e not in tcmm:
+        continue
+    X = x4[d]; M2u = m3m[e] * 1000 / tcmm[e] / 1e6; STD = std[t]; OL = max(0.0, port_liab[d] - std_port[t]); R = resm[e]
+    fijo = 0.10 * X + 0.10 * M2u + 0.30 * STD + 0.20 * OL
+    flot = 0.05 * X + 0.05 * M2u + 0.30 * STD + 0.15 * OL
+    ara.append({"d": d, "res": round(R), "x": round(X), "m2": round(M2u), "std": round(STD), "ol": round(OL),
+                "fijo": round(fijo), "flot": round(flot), "r_fijo": round(R / fijo * 100, 1), "r_flot": round(R / flot * 100, 1)})
+URL_EXD = "https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-35-45"
+add("ext_tot", "Deuda externa bruta total (todos los sectores)", "miles de M US$", "Q", "INDEC – Deuda externa (EXD)", URL_EXD,
+    [(r["d"], r["tot"]) for r in ext_rows], "externa_sost", nd=1)
+add("ext_x", "Deuda externa total / exportaciones de bienes y servicios (12 meses)", "%", "Q", "Cálculo propio: INDEC (deuda externa y balanza de pagos)", URL_EXD,
+    [(r["d"], r["tot"] * 1000 / x4[r["d"]] * 100) for r in ext_rows if r["d"] in x4], "externa_sost", nd=0)
+add("ara_flot", "Reservas / métrica ARA (tipo de cambio flotante)", "%", "Q", "Cálculo propio: BCRA, INDEC – metodología ARA del FMI", URL_EXD,
+    [(a["d"], a["r_flot"]) for a in ara], "externa_sost", nd=0,
+    calc="ARA flotante = 5% exportaciones + 5% M3 en US$ + 30% deuda externa de corto plazo + 15% otros pasivos de cartera",
+    note="Aproximación: la deuda de corto plazo es por plazo original (el FMI usa plazo residual, que es mayor).")
+add("ara_fijo", "Reservas / métrica ARA (tipo de cambio fijo)", "%", "Q", "Cálculo propio: BCRA, INDEC – metodología ARA del FMI", URL_EXD,
+    [(a["d"], a["r_fijo"]) for a in ara], "externa_sost", nd=0,
+    calc="ARA fijo = 10% exportaciones + 10% M3 en US$ + 30% deuda externa de corto plazo + 20% otros pasivos de cartera")
+
+# ---------------------------------------------------------------- Módulo 4: curva de Phillips (con expectativas)
+# Sorpresa inflacionaria = inflación de los últimos 12 meses − lo que el REM esperaba 12 meses antes.
+IPA, REX, GAP = dict(S["ipc_a"]["data"]), dict(S["rem12"]["data"]), dict(S["gap"]["data"])
+def back12(d): return f"{int(d[:4]) - 1}{d[4:]}"
+phil = []
+for d in sorted(IPA):
+    e = REX.get(back12(d))
+    gaps = [GAP.get(f"{int(d[:4]) - (1 if int(d[5:7]) <= k else 0)}-{(int(d[5:7]) - k - 1) % 12 + 1:02d}-01") for k in range(12)]
+    if e is None or any(g is None for g in gaps):
+        continue
+    phil.append({"d": d, "gap": round(sum(gaps) / 12, 2), "sur": round(IPA[d] - e, 1), "pi": IPA[d], "ex": e})
+_x = np.array([p["gap"] for p in phil]); _y = np.array([p["sur"] for p in phil])
+_b = float(np.polyfit(_x, _y, 1)[0]) if len(phil) > 12 else None
+phil_fit = {"slope": round(_b, 2) if _b is not None else None, "icpt": round(float(np.polyfit(_x, _y, 1)[1]), 2) if _b is not None else None,
+            "r": round(float(np.corrcoef(_x, _y)[0, 1]), 2) if _b is not None else None, "n": len(phil)}
+print("Phillips:", phil_fit)
+
+# ---------------------------------------------------------------- Módulo 6: solidez del sistema financiero (BCRA)
+FSI = [("irreg", "332.2_SISTEMA_FIADA__53", "Irregularidad de la cartera de préstamos al sector privado", "% de las financiaciones"),
+       ("capital", "332.2_SISTEMA_FIAL___49", "Integración de capital (capital regulatorio / activos ponderados por riesgo)", "%"),
+       ("cap_exc", "332.2_SISTEMA_FITAL__29", "Posición de capital (integración / exigencia)", "%"),
+       ("liq", "332.2_SISTEMA_FILIA__24", "Liquidez amplia (% de los depósitos)", "%")]
+p = get(SERIES_API + "?ids=" + ",".join(x[1] for x in FSI) + "&start_date=2016-01-01&limit=1000&format=csv", "bcra_fsi.csv")
+fr = read_csv(p)
+fcols = [c for c in fr[0].keys() if c != "indice_tiempo"]
+URL_FSI = "https://www.bcra.gob.ar/SistemasFinancierosYdePagos/Informe_bancos.asp"
+for (k, _, lab, unit), c in zip(FSI, fcols):
+    add("fsi_" + k, lab, unit, "M", "BCRA – Indicadores del sistema financiero (datos.gob.ar)", URL_FSI,
+        [(x["indice_tiempo"], fnum(x[c])) for x in fr if fnum(x[c]) is not None], "macrofin", nd=1)
+
 out = {
     "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
     "series": S,
@@ -645,6 +736,11 @@ out = {
     "trade_m": trade_m,
     "dest": dest,
     "sipa_comp": sipa_comp,
+    "ext_rows": ext_rows,
+    "ext_labels": {k: l for k, l, _ in EXT_SECT},
+    "ara": ara,
+    "phil": phil,
+    "phil_fit": phil_fit,
 }
 vacias = [k for k, v in S.items() if not v["data"]]
 if vacias:

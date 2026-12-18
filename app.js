@@ -385,11 +385,66 @@ const aggS = () => [line("bm_real", 0, {label: "Base monetaria"}), line("m2_real
 legend("agg", aggS().map(s => ({label: s.label, color: s.color})));
 tchart({id: "ch-agg", h: 240, nd: 1, unitShort: "%", series: aggS, src: ["bm_real", "prest_real"], footId: "agg"});
 
+// ---- Módulo 6: solidez del sistema financiero
+const fsiS = () => [line("fsi_irreg", 7, {label: "Irregularidad de la cartera privada"}), line("fsi_capital", 0, {label: "Capital / activos de riesgo"}), line("fsi_liq", 2, {label: "Liquidez / depósitos"})];
+legend("fsi", fsiS().map(s => ({label: s.label, color: s.color})));
+tchart({id: "ch-fsi", h: 240, nd: 1, unitShort: "%", zero: true, series: fsiS, src: ["fsi_irreg", "fsi_capital", "fsi_liq", "fsi_cap_exc"], footId: "fsi", aria: "Irregularidad, capital y liquidez del sistema financiero"});
+
 // ---- Módulo 4: traspaso del dólar a precios (estimación en ventanas móviles, build_data.py)
 const ptS = () => [line("pt_sr", 0, {label: "A 3 meses"}), line("pt_lr", 1, {label: "Largo plazo"})];
 legend("pt", ptS().map(s => ({label: s.label, color: s.color})));
 tchart({id: "ch-pt", h: 220, nd: 0, int: true, unitShort: "%", series: ptS, src: ["pt_sr", "pt_lr"], footId: "pt", tipNote: "de cada 100% de suba del dólar"});
 document.getElementById("nt-pt").textContent = S.pt_lr.note + " Cálculo: " + S.pt_lr.calc;
+
+// ---- Módulo 4: curva de Phillips con expectativas (dispersión)
+const PHIL = M.phil.map(r => ({...r, d: P(r.d)}));
+const PER = [["2017–2019", 2017, 2019], ["2020–2023", 2020, 2023], ["2024 en adelante", 2024, 9999]];
+const perOf = r => PER.findIndex(([, a, b]) => r.d.getUTCFullYear() >= a && r.d.getUTCFullYear() <= b);
+legend("phil", [...PER.map(([l], i) => ({label: l, color: C(i)})), {label: "Recta de ajuste (período elegido)", color: "var(--ink2)", dash: 1}]);
+function philFit() {
+  const r = PHIL.filter(x => inR(x.d));
+  if (r.length < 12) return null;
+  const mx = d3.mean(r, x => x.gap), my = d3.mean(r, x => x.sur);
+  const sxy = d3.sum(r, x => (x.gap - mx) * (x.sur - my)), sxx = d3.sum(r, x => (x.gap - mx) ** 2), syy = d3.sum(r, x => (x.sur - my) ** 2);
+  return {b: sxy / sxx, a: my - sxy / sxx * mx, r: sxy / Math.sqrt(sxx * syy), n: r.length, from: r[0].d, to: r.at(-1).d};
+}
+const philRef = {};
+{
+  const host = document.getElementById("ch-phil");
+  const svg = d3.select(host).append("svg").attr("role", "img").attr("aria-label", "Dispersión entre la brecha de producto y la sorpresa inflacionaria, un punto por mes");
+  philRef.draw = () => {
+    if (host.closest("section[hidden]")) return;
+    const W = host.clientWidth || 600, H = 260, m = {t: 18, r: 12, b: 34, l: 46};
+    svg.attr("viewBox", `0 0 ${W} ${H}`).attr("height", H).selectAll("*").remove();
+    const x = d3.scaleLinear(d3.extent([0, ...PHIL.map(r => r.gap)]), [m.l, W - m.r]).nice();
+    const y = d3.scaleLinear(d3.extent([0, ...PHIL.map(r => r.sur)]), [H - m.b, m.t]).nice();
+    svg.append("g").attr("class", "gridl").selectAll("line").data(y.ticks(5)).join("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y).attr("y2", y);
+    svg.append("g").attr("class", "ax").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(0).tickPadding(6).tickFormat(v => num(v, 0))).call(g => g.select(".domain").remove());
+    svg.append("g").attr("class", "ax").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(W / 80))).tickSizeOuter(0).tickFormat(v => num(v, 0)));
+    svg.append("line").attr("class", "zero").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(0)).attr("y2", y(0));
+    svg.append("line").attr("class", "zero").attr("x1", x(0)).attr("x2", x(0)).attr("y1", m.t).attr("y2", H - m.b);
+    svg.append("text").attr("class", "dlab").attr("x", W - m.r).attr("y", H - 4).attr("text-anchor", "end").style("fill", "var(--ink2)").text("Brecha de producto, % →");
+    svg.append("text").attr("class", "dlab").attr("x", m.l + 4).attr("y", m.t - 6).style("fill", "var(--ink2)").text("↑ Inflación por encima de lo esperado, puntos");
+    const f = philFit();
+    if (f) { const [x0, x1] = x.domain(); svg.append("line").attr("x1", x(x0)).attr("x2", x(x1)).attr("y1", y(f.a + f.b * x0)).attr("y2", y(f.a + f.b * x1)).attr("stroke", "var(--ink2)").attr("stroke-width", 1.5).attr("stroke-dasharray", "6 4"); }
+    const pts = PHIL.map(r => ({r, cx: x(r.gap), cy: y(r.sur), on: inR(r.d)}));
+    svg.append("g").selectAll("circle").data(pts.filter(p => !p.on).concat(pts.filter(p => p.on))).join("circle").attr("cx", p => p.cx).attr("cy", p => p.cy).attr("r", 4.5)
+      .attr("fill", p => C(perOf(p.r))).attr("opacity", p => p.on ? 0.9 : 0.15).attr("stroke", "var(--panel)").attr("stroke-width", 1);
+    const last = pts.filter(p => p.on).at(-1);
+    if (last) {
+      svg.append("circle").attr("cx", last.cx).attr("cy", last.cy).attr("r", 8).attr("fill", "none").attr("stroke", "var(--ink)").attr("stroke-width", 1.5);
+      svg.append("text").attr("class", "dlab").attr("x", last.cx + (last.cx > W - 110 ? -12 : 12)).attr("y", last.cy + 4).attr("text-anchor", last.cx > W - 110 ? "end" : "start").style("fill", "var(--ink)").text(fd(last.r.d, "M"));
+    }
+    const dl = d3.Delaunay.from(pts, p => p.cx, p => p.cy);
+    svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - m.r).attr("height", H - m.t - m.b).attr("fill", "transparent")
+      .on("pointermove", ev => { const [mx, my] = d3.pointer(ev); const p = pts[dl.find(mx, my)]; if (Math.hypot(p.cx - mx, p.cy - my) > 30) return hideTip();
+        showTip(ev, fd(p.r.d, "M"), [[C(perOf(p.r)), "Inflación de los últimos 12 meses", num(p.r.pi, 1) + "%"], ["var(--ink2)", "Esperada un año antes (REM)", num(p.r.ex, 1) + "%"], [C(perOf(p.r)), "Sorpresa", sgn(p.r.sur, 1) + " puntos"], ["var(--ink2)", "Brecha de producto (prom. 12 meses)", sgn(p.r.gap, 1) + "%"]], "IPC (INDEC), REM (BCRA), brecha HP sobre EMAE: cálculo propio"); })
+      .on("pointerleave", hideTip);
+  };
+  charts.push(philRef);
+}
+foot("phil", [], () => ({head: ["Mes", "Inflación 12 m (%)", "Esperada un año antes (%)", "Sorpresa (puntos)", "Brecha de producto (%)"], rows: PHIL.filter(r => inR(r.d)).slice().reverse().map(r => [fd(r.d, "M"), num(r.pi, 1), num(r.ex, 1), sgn(r.sur, 1), sgn(r.gap, 1)])}),
+  "Cálculo propio: IPC (INDEC), expectativas REM (BCRA) y brecha de producto HP sobre EMAE (INDEC) · Último dato: " + fd(PHIL.at(-1).d, "M"));
 
 // ---- Módulo 5: regla de Taylor (supuestos ajustables)
 const TY = {r: 2, p: 2};
@@ -835,6 +890,19 @@ foot("dest", [], () => ({head: ["Destino", "12 meses previos", "Últimos 12 mese
 
 // ---- Externo: cobertura de reservas y compras del BCRA
 tchart({id: "ch-cov", h: 210, nd: 1, unitShort: "meses", ref: 3, refLabel: "3 meses: referencia tradicional", zero: true, series: () => [line("res_meses", 0, {label: "Meses de importaciones"})], src: ["res_meses"], footId: "cov"});
+
+// ---- Módulo 11: deuda externa total por sector y métrica ARA
+const EXT = M.ext_rows.map(r => ({...r, d: P(r.d)})), EXK = ["gob", "bcra", "bancos", "emp", "grupo"];
+const EXC = Object.fromEntries(EXK.map((k, i) => [k, C(i)]));
+legend("ext", EXK.map(k => ({label: M.ext_labels[k], color: EXC[k], box: 1})));
+const extChart = tchart({id: "ch-ext", h: 240, freq: "Q", unitShort: "mil M US$", srcText: "INDEC – Deuda externa por sector residente", nd: 1,
+  stack: () => ({rows: EXT, keys: EXK, labels: M.ext_labels, colors: EXC, total: "tot", totalLabel: "Deuda externa total", freq: "Q"}),
+  table: () => ({head: ["Trimestre", "Total", ...EXK.map(k => M.ext_labels[k])], rows: EXT.filter(r => inR(r.d)).slice().reverse().map(r => [fd(r.d, "Q"), num(r.tot, 1), ...EXK.map(k => num(r[k], 1))])})});
+foot("ext", ["ext_tot", "ext_x"], extChart.cfg.table, "INDEC – Estadísticas de deuda externa (archivo EXD, trimestral) · Último dato: " + fd(EXT.at(-1).d, "Q"));
+const araS = () => [line("ara_flot", 0, {label: "Con tipo de cambio flotante"}), line("ara_fijo", 1, {label: "Con tipo de cambio fijo"})];
+legend("ara", araS().map(s => ({label: s.label, color: s.color})));
+tchart({id: "ch-ara", h: 230, nd: 0, int: true, freq: "Q", unitShort: "% de la métrica", ref: 100, refLabel: "100%: mínimo adecuado (FMI)", zero: true, series: araS, src: ["ara_flot", "ara_fijo"], footId: "ara",
+  table: () => ({head: ["Trimestre", "Reservas brutas", "Exportaciones 12 m", "M3 en US$", "Deuda corto plazo", "Otros pasivos", "ARA flotante", "% flotante", "ARA fijo", "% fijo"], rows: M.ara.slice().reverse().map(a => [fd(P(a.d), "Q"), num(a.res, 0), num(a.x, 0), num(a.m2, 0), num(a.std, 0), num(a.ol, 0), num(a.flot, 0), num(a.r_flot, 0), num(a.fijo, 0), num(a.r_fijo, 0)])})});
 tchart({id: "ch-compras", h: 210, nd: 0, int: true, unitShort: "US$ M", series: () => [{label: "Compras netas de divisas", data: ser("compras").p, kind: "bar", diverge: true, freq: "M", color: C(0)}], src: ["compras"], footId: "compras"});
 
 function drawBlocks() { /* los bloques por período se redibujan con charts; los de último dato quedan fijos */ }
@@ -858,6 +926,15 @@ function drawCourseNarr() {
   if (ps && pl) rd("pt", `Con datos hasta ${fd(pl.d, "M")}, de cada 10% que sube el dólar, unos **${num(ps.v / 10, 1)} puntos** pasan a la inflación en 3 meses y **${num(pl.v / 10, 1)} puntos** a largo plazo` + (pl.pv != null ? ` (hace un año: ${num(pl.pv / 10, 1)}).` : "."));
   const tp = taylorPath().filter(p => p[0] <= st.to).at(-1), tmT = tp && tamarTEA.find(p => +p[0] === +tp[0]), tm = tmT || (tp && badlarTEA.find(p => +p[0] === +tp[0]));
   if (tp && tm) { const df = tm[1] - tp[1]; rd("taylor", `En ${fd(tp[0], "M")} la regla sugiere **${num(tp[1], 1)}%** y la ${tmT ? "TAMAR" : "BADLAR"} rinde **${num(tm[1], 1)}%** anual efectivo: ${Math.abs(df) < 2 ? "están cerca" : df < 0 ? `la tasa de mercado está **${num(-df, 1)} puntos por debajo**, una postura más expansiva que la regla` : `la tasa de mercado está **${num(df, 1)} puntos por encima**, una postura más contractiva que la regla`} (con r* = ${num(TY.r, 1)}% y meta = ${TY.p}%).`); }
+  const pf = philFit();
+  if (pf) rd("phil", `Entre ${fd(pf.from, "M")} y ${fd(pf.to, "M")}, cada punto de brecha de producto se asoció con **${sgn(pf.b, 1)} puntos** de inflación por encima de lo esperado, pero la relación es **${Math.abs(pf.r) < 0.3 ? "débil" : Math.abs(pf.r) < 0.6 ? "moderada" : "fuerte"}** (correlación ${num(pf.r, 2)}): ${Math.abs(pf.r) < 0.3 ? "la inflación se explicó sobre todo por otros factores, como los saltos del dólar y la inercia." : "la actividad ayuda a explicar las sorpresas de inflación."}`);
+  else rd("phil", "Elegí un período de al menos 12 meses con datos para estimar la relación.");
+  const fi = vAt(ser("fsi_irreg").p), fk = vAt(ser("fsi_capital").p), fl = vAt(ser("fsi_liq").p);
+  if (fi && fk && fl) rd("fsi", `En ${fd(fi.d, "M")}, **${num(fi.v, 1)}%** de los préstamos al sector privado tenía atrasos` + (fi.pv != null ? ` (hace un año: ${num(fi.pv, 1)}%; ${fi.v > fi.pv + 0.3 ? "**subió**, señal a seguir" : fi.v < fi.pv - 0.3 ? "bajó" : "sin grandes cambios"})` : "") + `. El capital de los bancos equivale a **${num(fk.v, 1)}%** de sus activos de riesgo, muy por encima del mínimo, y la liquidez cubre **${num(fl.v, 1)}%** de los depósitos.`);
+  const er = EXT.filter(r => r.d <= st.to).at(-1), ex = vAt(ser("ext_x").p);
+  if (er) rd("ext", `A ${fd(er.d, "Q")}, la deuda externa total era de **US$ ${num(er.tot, 1)} mil millones**: ${num(er.gob / er.tot * 100, 0)}% del Gobierno, ${num(er.emp / er.tot * 100, 0)}% de empresas y ${num(er.bcra / er.tot * 100, 0)}% del BCRA.` + (ex ? ` Equivale a **${num(ex.v / 100, 1)} años de exportaciones** (${num(ex.v, 0)}% de lo exportado en 12 meses)` + (ex.pv != null ? `; hace un año eran ${num(ex.pv / 100, 1)} años.` : ".") : ""));
+  const af = vAt(ser("ara_flot").p), aj = vAt(ser("ara_fijo").p);
+  if (af && aj) rd("ara", `A ${fd(af.d, "Q")}, las reservas brutas cubren **${num(af.v, 0)}%** de la métrica ARA con tipo de cambio flotante ${af.v >= 100 ? "(por encima del mínimo de 100%)" : "(por debajo del mínimo de 100%)"} y **${num(aj.v, 0)}%** con la versión para tipo de cambio fijo. Como usa reservas brutas, la cobertura real es menor.`);
   const Y = st.to.getUTCFullYear(), fc = FIS.filter(f => f.capb != null && +f.y <= Y).at(-1);
   if (fc) rd("capb", `En ${fc.y} el resultado primario fue **${sgn(fc.rp, 2)}% del PIB**; sin el efecto del ciclo, **${sgn(fc.capb, 2)}%**.` + (fc.imp_aj != null ? ` La postura fiscal fue **${fc.imp_aj < -0.3 ? "contractiva" : fc.imp_aj > 0.3 ? "expansiva" : "neutral"}**: el ajustado ${fc.imp_aj < 0 ? "mejoró" : "empeoró"} ${num(Math.abs(fc.imp_aj), 2)} puntos frente a ${+fc.y - 1}.` : ""));
 }
